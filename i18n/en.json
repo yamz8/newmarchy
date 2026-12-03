@@ -4,6 +4,11 @@
     "one": "newmarchy · %1 new thing to see",
     "other": "newmarchy · %1 new things to see"
   },
+  "bar.tooltipUpdate": "newmarchy · %1 %2 available",
+  "bar.tooltipCountUpdate": {
+    "one": "newmarchy · %1 new thing to see · %2 %3 available",
+    "other": "newmarchy · %1 new things to see · %2 %3 available"
+  },
   "hero.meta": "%1 of %2 seen",
   "hero.metaLoading": "Fetching release notes",
   "hero.notes": "Release notes",
@@ -39,5 +44,27 @@
   "try.signed": "Open Signed",
   "try.disktree": "Open Disktree",
   "try.monologue": "Open Monologue",
-  "try.gliff": "Open Gliff"
+  "try.gliff": "Open Gliff",
+  "watch.heading": "Watch channel",
+  "watch.off": "Off",
+  "watch.stable": "Stable",
+  "watch.rc": "RC",
+  "watch.edge": "Edge",
+  "watch.refresh": "Refresh watched channel",
+  "watch.markSeen": "Mark seen",
+  "watch.checking": "Checking %1…",
+  "watch.version": "%1 · %2",
+  "watch.statusNew": "Newer than installed (%1)",
+  "watch.statusSeen": "Seen · newer than installed (%1)",
+  "watch.statusUpToDate": "Up to date",
+  "watch.statusPublished": "Published on %1",
+  "watch.statusUnknownInstalled": "Published on %1 · installed %2",
+  "watch.statusUnavailable": "%1 channel unavailable",
+  "watch.lastChecked": "Last checked %1",
+  "watch.lastCheckedUpdating": "Checking… · last checked %1",
+  "watch.lastCheckedError": "Check unavailable · last checked %1",
+  "watch.errorNetwork": "Package index unavailable — check the connection and retry",
+  "watch.errorTimeout": "Package index timed out — check the connection and retry",
+  "watch.errorOversized": "Package index returned an oversized response",
+  "watch.errorUnreadable": "Package index returned an unreadable response"
 }

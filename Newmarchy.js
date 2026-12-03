@@ -777,3 +777,370 @@ function unseenCount(notes, seen) {
   var counts = progress(notes, seen)
   return counts.total - counts.done
 }
+
+// ------------------------------------------------------------ channel watching
+//
+// Watching an Omarchy release channel reads only the official pacman package
+// index (https://pkgs.omarchy.org/<channel>/<arch>/omarchy.db), independent of
+// the machine's active update channel and independent of GitHub releases.
+// Stable and RC publish the `omarchy` package; Edge publishes `omarchy-dev`.
+
+var WATCH_CHANNELS = ["off", "stable", "rc", "edge"]
+var WATCH_ACTIVE_CHANNELS = ["stable", "rc", "edge"]
+var WATCH_PACKAGE_BASE = "https://pkgs.omarchy.org"
+var MAX_VERSION = 64
+var MAX_DESC = 65536
+
+function normalizeWatchChannel(value) {
+  var channel = String(value || "").trim().toLowerCase()
+  return WATCH_CHANNELS.indexOf(channel) >= 0 ? channel : "off"
+}
+
+function watchChannelOption(channel) {
+  var normalized = normalizeWatchChannel(channel)
+  if (normalized === "stable") return "Stable"
+  if (normalized === "rc") return "RC"
+  if (normalized === "edge") return "Edge"
+  return "Off"
+}
+
+function watchPackageName(channel) {
+  var normalized = normalizeWatchChannel(channel)
+  if (normalized === "stable" || normalized === "rc") return "omarchy"
+  if (normalized === "edge") return "omarchy-dev"
+  return ""
+}
+
+function watchIndexUrl(channel, arch) {
+  var normalized = normalizeWatchChannel(channel)
+  if (normalized === "off") return ""
+  var cleanArch = String(arch || "").trim()
+  if (!/^[A-Za-z0-9_]+$/.test(cleanArch)) return ""
+  return WATCH_PACKAGE_BASE + "/" + normalized + "/" + cleanArch + "/omarchy.db"
+}
+
+// A pacman package version ([epoch:]pkgver[-pkgrel]), starting with a digit so
+// non-package strings such as "dev (abc1234)" or markup are rejected.
+function safePackageVersion(value) {
+  var version = String(value || "").trim()
+  if (version.length === 0 || version.length > MAX_VERSION) return ""
+  return /^(?:[0-9]+:)?[0-9][A-Za-z0-9.+_~]*(?:-[A-Za-z0-9.+_]+)?$/.test(version) ? version : ""
+}
+
+function isPackageVersion(value) {
+  return safePackageVersion(value) !== ""
+}
+
+function isDigitCode(code) {
+  return code >= 48 && code <= 57
+}
+
+function isAlphaCode(code) {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+}
+
+function isAlnumCode(code) {
+  return isDigitCode(code) || isAlphaCode(code)
+}
+
+function parseEVR(version) {
+  var s = String(version || "")
+  var epoch = "0"
+  var colon = s.indexOf(":")
+  if (colon > 0 && /^[0-9]+$/.test(s.slice(0, colon))) {
+    epoch = s.slice(0, colon)
+    s = s.slice(colon + 1)
+  }
+  var dash = s.lastIndexOf("-")
+  if (dash >= 0) return { epoch: epoch, ver: s.slice(0, dash), rel: s.slice(dash + 1) }
+  return { epoch: epoch, ver: s, rel: null }
+}
+
+// Exact port of ALPM's rpmvercmp (lib/libalpm/version.c), so ordering matches
+// pacman and vercmp across stable releases, RCs, VCS builds, and pkgrels.
+function rpmvercmp(a, b) {
+  if (a === b) return 0
+  var lenA = a.length
+  var lenB = b.length
+  var one = 0
+  var two = 0
+  var ptr1 = 0
+  var ptr2 = 0
+
+  while (ptr1 < lenA && ptr2 < lenB) {
+    while (ptr1 < lenA && !isAlnumCode(a.charCodeAt(ptr1))) ptr1++
+    while (ptr2 < lenB && !isAlnumCode(b.charCodeAt(ptr2))) ptr2++
+
+    var sep1 = ptr1 - one
+    var sep2 = ptr2 - two
+    one = ptr1
+    two = ptr2
+
+    if (one >= lenA || two >= lenB) break
+    if (sep1 !== sep2) return sep1 < sep2 ? -1 : 1
+
+    var isNum = isDigitCode(a.charCodeAt(one))
+    if (isNum) {
+      while (ptr1 < lenA && isDigitCode(a.charCodeAt(ptr1))) ptr1++
+      while (ptr2 < lenB && isDigitCode(b.charCodeAt(ptr2))) ptr2++
+    } else {
+      while (ptr1 < lenA && isAlphaCode(a.charCodeAt(ptr1))) ptr1++
+      while (ptr2 < lenB && isAlphaCode(b.charCodeAt(ptr2))) ptr2++
+    }
+
+    if (two === ptr2) return isNum ? 1 : -1
+
+    var seg1 = a.slice(one, ptr1)
+    var seg2 = b.slice(two, ptr2)
+    if (isNum) {
+      seg1 = seg1.replace(/^0+/, "")
+      seg2 = seg2.replace(/^0+/, "")
+      if (seg1.length !== seg2.length) return seg1.length > seg2.length ? 1 : -1
+    }
+    if (seg1 !== seg2) return seg1 < seg2 ? -1 : 1
+
+    one = ptr1
+    two = ptr2
+  }
+
+  if (one >= lenA && two >= lenB) return 0
+  var oneAlpha = one < lenA && isAlphaCode(a.charCodeAt(one))
+  var twoAlpha = two < lenB && isAlphaCode(b.charCodeAt(two))
+  if ((one >= lenA && !twoAlpha) || oneAlpha) return -1
+  return 1
+}
+
+// Exact port of alpm_pkg_vercmp: returns -1 when a < b, 0 when equal, 1 when a > b.
+function compareVersions(a, b) {
+  var sa = String(a || "").trim()
+  var sb = String(b || "").trim()
+  if (sa === sb) return 0
+  var ea = parseEVR(sa)
+  var eb = parseEVR(sb)
+  var rc = rpmvercmp(ea.epoch, eb.epoch)
+  if (rc !== 0) return rc
+  rc = rpmvercmp(ea.ver, eb.ver)
+  if (rc !== 0) return rc
+  if (ea.rel !== null && eb.rel !== null) return rpmvercmp(ea.rel, eb.rel)
+  return 0
+}
+
+// Parses a pacman repository `desc` file and verifies %NAME% matches
+// expectedName before accepting its %VERSION%.
+function parsePackageDesc(raw, expectedName) {
+  var text = String(raw || "")
+  if (text.length === 0 || text.length > MAX_DESC) return null
+  var lines = text.replace(/\r\n?/g, "\n").split("\n")
+  var fields = {}
+  var current = ""
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim()
+    if (line === "") {
+      current = ""
+      continue
+    }
+    if (/^%[A-Z0-9_]+%$/.test(line)) {
+      current = line.slice(1, -1)
+      if (!fields.hasOwnProperty(current)) fields[current] = []
+      continue
+    }
+    if (current !== "" && fields[current].length < 4) fields[current].push(line)
+  }
+  var name = fields.NAME && fields.NAME.length > 0 ? fields.NAME[0] : ""
+  if (expectedName && name !== expectedName) return null
+  if (!/^[a-z0-9@._+-]+$/.test(name)) return null
+  var version = safePackageVersion(fields.VERSION && fields.VERSION.length > 0 ? fields.VERSION[0] : "")
+  if (version === "") return null
+  var arch = fields.ARCH && fields.ARCH.length > 0 && /^[A-Za-z0-9_]+$/.test(fields.ARCH[0]) ? fields.ARCH[0] : ""
+  var buildDate = fields.BUILDDATE && fields.BUILDDATE.length > 0 && /^[0-9]{1,12}$/.test(fields.BUILDDATE[0]) ? parseInt(fields.BUILDDATE[0], 10) : 0
+  return { name: name, version: version, arch: arch, buildDate: buildDate }
+}
+
+// Persisted watch state file (~/.local/state/newmarchy/watch.json):
+// { "acknowledged": { "rc": "4.6.0rc3-1" } }.
+function parseWatchState(raw) {
+  var parsed
+  try {
+    parsed = JSON.parse(String(raw || ""))
+  } catch (error) {
+    return { acknowledged: {} }
+  }
+  var ack = {}
+  var source = parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.acknowledged && typeof parsed.acknowledged === "object" && !Array.isArray(parsed.acknowledged) ? parsed.acknowledged : null
+  if (source) {
+    for (var i = 0; i < WATCH_ACTIVE_CHANNELS.length; i++) {
+      var ch = WATCH_ACTIVE_CHANNELS[i]
+      if (!source.hasOwnProperty(ch)) continue
+      var ver = safePackageVersion(source[ch])
+      if (ver !== "") ack[ch] = ver
+    }
+  }
+  return { acknowledged: ack }
+}
+
+function serializeWatchState(state) {
+  var clean = { acknowledged: {} }
+  var source = state && state.acknowledged && typeof state.acknowledged === "object" ? state.acknowledged : {}
+  for (var i = 0; i < WATCH_ACTIVE_CHANNELS.length; i++) {
+    var ch = WATCH_ACTIVE_CHANNELS[i]
+    var ver = safePackageVersion(source[ch])
+    if (ver !== "") clean.acknowledged[ch] = ver
+  }
+  return JSON.stringify(clean, null, 2) + "\n"
+}
+
+function acknowledgeChannelVersion(state, channel, version) {
+  var ch = normalizeWatchChannel(channel)
+  var ver = safePackageVersion(version)
+  var nextAck = {}
+  var source = state && state.acknowledged && typeof state.acknowledged === "object" ? state.acknowledged : {}
+  for (var i = 0; i < WATCH_ACTIVE_CHANNELS.length; i++) {
+    var key = WATCH_ACTIVE_CHANNELS[i]
+    var existing = safePackageVersion(source[key])
+    if (existing !== "") nextAck[key] = existing
+  }
+  if (ch !== "off" && ver !== "") nextAck[ch] = ver
+  return { acknowledged: nextAck }
+}
+
+function isChannelVersionAcknowledged(state, channel, publishedVersion) {
+  var ch = normalizeWatchChannel(channel)
+  var pub = safePackageVersion(publishedVersion)
+  if (ch === "off" || pub === "") return false
+  var ack = state && state.acknowledged ? safePackageVersion(state.acknowledged[ch]) : ""
+  return ack !== "" && compareVersions(pub, ack) <= 0
+}
+
+function cloneWatchCache(cache) {
+  var next = {}
+  if (!cache || typeof cache !== "object") return next
+  for (var i = 0; i < WATCH_ACTIVE_CHANNELS.length; i++) {
+    var ch = WATCH_ACTIVE_CHANNELS[i]
+    if (cache[ch] && typeof cache[ch] === "object") {
+      next[ch] = {
+        version: safePackageVersion(cache[ch].version),
+        checkedAt: Number(cache[ch].checkedAt) > 0 ? Number(cache[ch].checkedAt) : 0,
+        error: String(cache[ch].error || "")
+      }
+    }
+  }
+  return next
+}
+
+function applyWatchSuccess(cache, channel, version, nowMs) {
+  var ch = normalizeWatchChannel(channel)
+  var ver = safePackageVersion(version)
+  var next = cloneWatchCache(cache)
+  if (ch === "off" || ver === "") return next
+  next[ch] = {
+    version: ver,
+    checkedAt: Number(nowMs) > 0 ? Number(nowMs) : 0,
+    error: ""
+  }
+  return next
+}
+
+// Preserves the last successful version and timestamp for this channel on
+// transient failures, while recording the failure reason so the UI can show it.
+function applyWatchFailure(cache, channel, errorCode) {
+  var ch = normalizeWatchChannel(channel)
+  var next = cloneWatchCache(cache)
+  if (ch === "off") return next
+  var prev = next[ch] || { version: "", checkedAt: 0, error: "" }
+  next[ch] = {
+    version: prev.version,
+    checkedAt: prev.checkedAt,
+    error: String(errorCode || "network")
+  }
+  return next
+}
+
+function watchStatus(channel, installedVersion, cache, state, fetching) {
+  var ch = normalizeWatchChannel(channel)
+  if (ch === "off") {
+    return {
+      channel: "off",
+      watching: false,
+      state: "off",
+      publishedVersion: "",
+      checkedAt: 0,
+      error: "",
+      fetching: false,
+      newer: false,
+      acknowledged: false,
+      hasBadge: false,
+      canAcknowledge: false
+    }
+  }
+
+  var entry = cache && cache[ch] ? cache[ch] : null
+  var published = entry ? safePackageVersion(entry.version) : ""
+  var checkedAt = entry && Number(entry.checkedAt) > 0 ? Number(entry.checkedAt) : 0
+  var error = entry ? String(entry.error || "") : ""
+  var isFetching = !!fetching
+
+  if (published === "" || checkedAt === 0) {
+    return {
+      channel: ch,
+      watching: true,
+      state: error !== "" ? "unavailable" : "checking",
+      publishedVersion: "",
+      checkedAt: 0,
+      error: error,
+      fetching: isFetching,
+      newer: false,
+      acknowledged: false,
+      hasBadge: false,
+      canAcknowledge: false
+    }
+  }
+
+  var installed = safePackageVersion(installedVersion)
+  if (installed === "") {
+    return {
+      channel: ch,
+      watching: true,
+      state: "unknown-installed",
+      publishedVersion: published,
+      checkedAt: checkedAt,
+      error: error,
+      fetching: isFetching,
+      newer: false,
+      acknowledged: false,
+      hasBadge: false,
+      canAcknowledge: false
+    }
+  }
+
+  var newer = compareVersions(published, installed) > 0
+  if (!newer) {
+    return {
+      channel: ch,
+      watching: true,
+      state: "up-to-date",
+      publishedVersion: published,
+      checkedAt: checkedAt,
+      error: error,
+      fetching: isFetching,
+      newer: false,
+      acknowledged: false,
+      hasBadge: false,
+      canAcknowledge: false
+    }
+  }
+
+  var acked = isChannelVersionAcknowledged(state, ch, published)
+  return {
+    channel: ch,
+    watching: true,
+    state: acked ? "acknowledged" : "update-available",
+    publishedVersion: published,
+    checkedAt: checkedAt,
+    error: error,
+    fetching: isFetching,
+    newer: true,
+    acknowledged: acked,
+    hasBadge: !acked,
+    canAcknowledge: !acked
+  }
+}

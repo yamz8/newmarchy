@@ -34,6 +34,7 @@ Panel {
   readonly property string tryIcon: "󰐊"
   readonly property string expandIcon: "󰅀"
   readonly property string collapseIcon: "󰅃"
+  readonly property string refreshIcon: "󰑐"
 
   // Thirty releases of notes are about 300 kB. 4 MiB is headroom that still
   // stops a hostile or hijacked endpoint from growing the shell without bound.
@@ -41,11 +42,15 @@ Panel {
   // GitHub allows 60 unauthenticated requests an hour; opening the panel
   // only refetches when the last good fetch is older than this.
   readonly property int refetchAfterMs: 10 * 60 * 1000
+  // Periodic poll interval for the watched package channel (only active when
+  // watchChannel !== "off").
+  readonly property int watchPollMs: 30 * 60 * 1000
   readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/newmarchy"
   readonly property string detectScript: String(Qt.resolvedUrl("bin/newmarchy-detect")).replace(/^file:\/\//, "")
+  readonly property string channelScript: String(Qt.resolvedUrl("bin/newmarchy-channel")).replace(/^file:\/\//, "")
 
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
-  readonly property color accent: Color.accent
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color accent: Commons.Color.accent
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
@@ -54,6 +59,21 @@ Panel {
   property double fetchedAt: 0
   property bool fetching: false
   property string errorText: ""
+
+  // Watched Omarchy package channel ("off", "stable", "rc", "edge"),
+  // independent of the machine's active update channel.
+  readonly property string watchChannel: N.normalizeWatchChannel(root.setting("watchChannel", "Off"))
+  property var watchState: ({ acknowledged: ({}) })
+  property var watchCache: ({})
+  property bool watchFetching: false
+  property string watchFetchChannel: ""
+  property bool watchRefreshQueued: false
+  property string _channelStdout: ""
+  property bool _channelStdoutDone: false
+  property int _channelExitCode: -1
+  property bool _channelExited: false
+  readonly property var watchInfo: N.watchStatus(root.watchChannel, root.installedVersion, root.watchCache, root.watchState, root.watchFetching)
+  readonly property bool hasChannelBadge: root.watchInfo.hasBadge
 
   // Always the release you are running.
   readonly property string tag: N.defaultTag(root.releases, root.installedVersion)
@@ -90,6 +110,137 @@ Panel {
     root.expanded = ({});
     root.moreOpen = ({});
     root.rebuildNotes();
+  }
+
+  onWatchChannelChanged: {
+    if (root.watchChannel === "off") {
+      root.watchRefreshQueued = false;
+      return;
+    }
+    root.fetchWatchedChannel(true);
+  }
+
+  function watchChannelLabel(channel) {
+    var normalized = N.normalizeWatchChannel(channel);
+    if (normalized === "stable")
+      return strings.t("watch.stable");
+    if (normalized === "rc")
+      return strings.t("watch.rc");
+    if (normalized === "edge")
+      return strings.t("watch.edge");
+    return strings.t("watch.off");
+  }
+
+  function watchErrorText(code) {
+    if (code === "timeout")
+      return strings.t("watch.errorTimeout");
+    if (code === "oversized")
+      return strings.t("watch.errorOversized");
+    if (code === "unreadable")
+      return strings.t("watch.errorUnreadable");
+    return strings.t("watch.errorNetwork");
+  }
+
+  function formatCheckedAt(ms) {
+    if (!ms || ms <= 0)
+      return "";
+    var date = new Date(ms);
+    var now = new Date();
+    var locale = Qt.locale(Commons.I18n.formatLocale);
+    var sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+    return locale.toString(date, sameDay ? locale.timeFormat(Locale.ShortFormat) : locale.dateTimeFormat(Locale.ShortFormat));
+  }
+
+  // Persists the watched channel back to this widget's shell.json entry,
+  // matching how built-in bar panels store settings.
+  function setWatchChannel(channel) {
+    var option = N.watchChannelOption(channel);
+    if (N.normalizeWatchChannel(option) === root.watchChannel)
+      return;
+    var entry = {
+      id: root.moduleName
+    };
+    for (var existing in root.settings) {
+      if (existing !== "id")
+        entry[existing] = root.settings[existing];
+    }
+    entry.watchChannel = option;
+    root.settings = entry;
+    if (root.bar && root.bar.shell && typeof root.bar.shell.updateEntryInline === "function")
+      root.bar.shell.updateEntryInline(root.moduleName, entry);
+  }
+
+  function saveWatchState(next) {
+    root.watchState = next;
+    watchFile.setText(N.serializeWatchState(next));
+  }
+
+  function acknowledgeWatchedChannel() {
+    if (!root.watchInfo.canAcknowledge)
+      return;
+    root.saveWatchState(N.acknowledgeChannelVersion(root.watchState, root.watchChannel, root.watchInfo.publishedVersion));
+  }
+
+  function fetchWatchedChannel(force) {
+    if (root.watchChannel === "off")
+      return;
+    var existing = root.watchCache[root.watchChannel];
+    if (!force && existing && existing.checkedAt > 0 && Date.now() - existing.checkedAt < root.refetchAfterMs)
+      return;
+    if (channelProcess.running) {
+      if (force || root.watchFetchChannel !== root.watchChannel)
+        root.watchRefreshQueued = true;
+      return;
+    }
+    root.watchRefreshQueued = false;
+    root.watchFetchChannel = root.watchChannel;
+    root.watchFetching = true;
+    root._channelStdout = "";
+    root._channelStdoutDone = false;
+    root._channelExitCode = -1;
+    root._channelExited = false;
+    channelProcess.command = ["bash", root.channelScript, root.watchChannel];
+    channelProcess.running = true;
+  }
+
+  function finishChannelFetch() {
+    if (!root._channelStdoutDone || !root._channelExited)
+      return;
+    var channel = root.watchFetchChannel;
+    var exitCode = root._channelExitCode;
+    var raw = root._channelStdout;
+    root.watchFetching = false;
+
+    if (channel !== "" && channel !== "off") {
+      if (exitCode === 0) {
+        var pkg = N.parsePackageDesc(raw, N.watchPackageName(channel));
+        if (pkg && pkg.version !== "")
+          root.watchCache = N.applyWatchSuccess(root.watchCache, channel, pkg.version, Date.now());
+        else
+          root.watchCache = N.applyWatchFailure(root.watchCache, channel, "unreadable");
+      } else {
+        var code = "network";
+        if (exitCode === 28)
+          code = "timeout";
+        else if (exitCode === 63 || exitCode === 23 || exitCode === 141)
+          code = "oversized";
+        else if (exitCode === 3)
+          code = "unreadable";
+        root.watchCache = N.applyWatchFailure(root.watchCache, channel, code);
+      }
+    }
+
+    if (root.watchRefreshQueued && root.watchChannel !== "off") {
+      root.watchRefreshQueued = false;
+      Qt.callLater(function () {
+        root.fetchWatchedChannel(true);
+      });
+    }
+  }
+
+  function refreshWatch() {
+    root.refreshLocal();
+    root.fetchWatchedChannel(true);
   }
 
   // GitHub's notes for the release, or, when its text links to a post on
@@ -348,6 +499,7 @@ Panel {
       panelFlick.contentY = 0;
     root.refreshLocal();
     root.fetchReleases(false);
+    root.fetchWatchedChannel(false);
     Qt.callLater(function () {
       keys.forceActiveFocus();
     });
@@ -357,6 +509,8 @@ Panel {
     Quickshell.execDetached(["mkdir", "-p", root.stateDir]);
     root.refreshLocal();
     root.fetchReleases(true);
+    if (root.watchChannel !== "off")
+      root.fetchWatchedChannel(true);
   }
 
   IpcHandler {
@@ -383,7 +537,10 @@ Panel {
     }
     // omarchy-shell yamz8.newmarchy refresh
     function refresh(): string {
+      root.refreshLocal();
       root.fetchReleases(true);
+      if (root.watchChannel !== "off")
+        root.fetchWatchedChannel(true);
       return "ok";
     }
   }
@@ -396,6 +553,14 @@ Panel {
     running: true
     repeat: true
     onTriggered: root.refreshLocal()
+  }
+
+  // Runs only while a release channel is actively being watched.
+  Timer {
+    interval: root.watchPollMs
+    running: root.watchChannel !== "off"
+    repeat: true
+    onTriggered: root.fetchWatchedChannel(true)
   }
 
   Process {
@@ -462,6 +627,29 @@ Panel {
     }
   }
 
+  // Read-only fetch of the watched channel's official pacman index; see
+  // bin/newmarchy-channel.
+  Process {
+    id: channelProcess
+
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        root._channelStdout = String(text || "");
+        root._channelStdoutDone = true;
+        root.finishChannelFetch();
+      }
+    }
+    stderr: StdioCollector {
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      root._channelExitCode = exitCode;
+      root._channelExited = true;
+      root.finishChannelFetch();
+    }
+  }
+
   FileView {
     id: seenFile
 
@@ -474,6 +662,18 @@ Panel {
     onFileChanged: reload()
   }
 
+  FileView {
+    id: watchFile
+
+    path: root.stateDir + "/watch.json"
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onLoaded: root.watchState = N.parseWatchState(text())
+    onLoadFailed: root.watchState = ({ acknowledged: ({}) })
+    onFileChanged: reload()
+  }
+
   BarIconButton {
     id: barButton
 
@@ -482,13 +682,50 @@ Panel {
     // A font glyph like every other bar icon, so it takes the bar's own size
     // and centring: a circle that fills in eighths as you check items off.
     text: root.progressGlyph
-    tooltipText: root.unseen > 0 ? strings.tn("bar.tooltipCount", root.unseen).arg(Commons.I18n.formatNumber(root.unseen)) : strings.t("bar.tooltip")
+    tooltipText: {
+      if (root.hasChannelBadge) {
+        var channelName = root.watchChannelLabel(root.watchInfo.channel);
+        var ver = root.watchInfo.publishedVersion;
+        if (root.unseen > 0)
+          return strings.tn("bar.tooltipCountUpdate", root.unseen).arg(Commons.I18n.formatNumber(root.unseen)).arg(channelName).arg(ver);
+        return strings.t("bar.tooltipUpdate").arg(channelName).arg(ver);
+      }
+      return root.unseen > 0 ? strings.tn("bar.tooltipCount", root.unseen).arg(Commons.I18n.formatNumber(root.unseen)) : strings.t("bar.tooltip");
+    }
 
     onPressed: function (mouseButton) {
       if (mouseButton === Qt.RightButton)
         root.openNotes();
       else
         root.toggle();
+    }
+
+    // Channel update badge: a small attention dot at the upper-right corner of
+    // the progress glyph with a bar-background halo cutout, distinct from the
+    // monochrome checklist progress ring.
+    Rectangle {
+      id: channelBadgeHalo
+
+      readonly property real dotSize: Math.max(4, Math.round(Style.space(5)))
+      readonly property real haloPad: Math.max(1, Math.round(Style.space(1)))
+      readonly property real offset: barButton.visualIconSize * 0.46
+
+      visible: root.hasChannelBadge
+      width: dotSize + haloPad * 2
+      height: width
+      radius: width / 2
+      color: root.bar && root.bar.transparent ? "transparent" : Commons.Color.bar.background
+      x: LayoutMirroring.enabled ? Math.round(barButton.width / 2 - offset - width / 2) : Math.round(barButton.width / 2 + offset - width / 2)
+      y: Math.round(barButton.height / 2 - offset - height / 2)
+      z: 2
+
+      Rectangle {
+        anchors.centerIn: parent
+        width: channelBadgeHalo.dotSize
+        height: width
+        radius: width / 2
+        color: Commons.Color.accent
+      }
     }
   }
 
@@ -633,6 +870,185 @@ Panel {
                 PanelToolTip {
                   visible: notesMouse.containsMouse
                   text: notesButton.owner.notes && notesButton.owner.notes.sourceLabel !== notesButton.owner.notes.tag ? strings.t("hero.notesFrom").arg(notesButton.owner.notes.sourceLabel) : strings.t("hero.notes")
+                }
+              }
+            }
+          }
+
+          Column {
+            id: watchSection
+
+            width: parent.width
+            spacing: Style.space(8)
+
+            PanelSeparator {
+              width: parent.width
+              foreground: root.foreground
+            }
+
+            Item {
+              width: parent.width
+              implicitHeight: Math.max(watchHeader.implicitHeight, watchRefreshButton.visible ? watchRefreshButton.implicitHeight : 0)
+
+              PanelSectionHeader {
+                id: watchHeader
+
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                text: strings.t("watch.heading").toUpperCase()
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+              }
+
+              PanelActionButton {
+                id: watchRefreshButton
+
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.watchInfo.watching
+                enabled: !root.watchFetching
+                iconText: root.refreshIcon
+                tooltipText: strings.t("watch.refresh")
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                onClicked: root.refreshWatch()
+              }
+            }
+
+            ButtonGroup {
+              id: watchSelector
+
+              focusable: false
+              value: root.watchChannel
+              foreground: root.foreground
+              accent: root.accent
+              fontFamily: root.fontFamily
+              fontSize: Style.font.bodySmall
+              spacing: Style.space(6)
+              options: [
+                {
+                  value: "off",
+                  label: strings.t("watch.off")
+                },
+                {
+                  value: "stable",
+                  label: strings.t("watch.stable")
+                },
+                {
+                  value: "rc",
+                  label: strings.t("watch.rc")
+                },
+                {
+                  value: "edge",
+                  label: strings.t("watch.edge")
+                }
+              ]
+              onChanged: function (value) {
+                root.setWatchChannel(value);
+              }
+            }
+
+            BorderSurface {
+              id: watchCard
+
+              visible: root.watchInfo.watching
+              width: parent.width
+              implicitHeight: watchCardRow.implicitHeight + Style.space(16)
+              radius: Style.cornerRadius
+              color: root.watchInfo.hasBadge ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.08) : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.03)
+              borderSpec: root.watchInfo.hasBadge ? Border.controlSpec("selected", root.foreground, root.accent) : Border.controlSpec("normal", root.foreground, root.accent)
+
+              RowLayout {
+                id: watchCardRow
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Style.space(10)
+                anchors.rightMargin: Style.space(10)
+                spacing: Style.space(8)
+
+                ColumnLayout {
+                  Layout.fillWidth: true
+                  spacing: Style.space(2)
+
+                  Text {
+                    Layout.fillWidth: true
+                    textFormat: Text.PlainText
+                    text: {
+                      var channelName = root.watchChannelLabel(root.watchInfo.channel);
+                      if (root.watchInfo.publishedVersion !== "")
+                        return strings.t("watch.version").arg(channelName).arg(root.watchInfo.publishedVersion);
+                      if (root.watchInfo.state === "unavailable")
+                        return strings.t("watch.statusUnavailable").arg(channelName);
+                      return strings.t("watch.checking").arg(channelName);
+                    }
+                    color: root.watchInfo.state === "unavailable" ? Commons.Color.warning : root.watchInfo.publishedVersion !== "" ? root.foreground : root.dim
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.body
+                    font.bold: root.watchInfo.hasBadge
+                    elide: Text.ElideRight
+                  }
+
+                  Text {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    textFormat: Text.PlainText
+                    text: {
+                      if (root.watchInfo.state === "update-available")
+                        return strings.t("watch.statusNew").arg(root.installedVersion);
+                      if (root.watchInfo.state === "acknowledged")
+                        return strings.t("watch.statusSeen").arg(root.installedVersion);
+                      if (root.watchInfo.state === "up-to-date")
+                        return strings.t("watch.statusUpToDate");
+                      if (root.watchInfo.state === "unknown-installed") {
+                        var channelName = root.watchChannelLabel(root.watchInfo.channel);
+                        return root.installedVersion !== "" ? strings.t("watch.statusUnknownInstalled").arg(channelName).arg(root.installedVersion) : strings.t("watch.statusPublished").arg(channelName);
+                      }
+                      if (root.watchInfo.state === "unavailable")
+                        return root.watchErrorText(root.watchInfo.error);
+                      return "";
+                    }
+                    color: root.watchInfo.hasBadge ? root.accent : root.dim
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                    wrapMode: Text.WordWrap
+                  }
+
+                  Text {
+                    Layout.fillWidth: true
+                    visible: root.watchInfo.checkedAt > 0
+                    textFormat: Text.PlainText
+                    text: {
+                      if (root.watchInfo.checkedAt <= 0)
+                        return "";
+                      var formatted = root.formatCheckedAt(root.watchInfo.checkedAt);
+                      if (root.watchInfo.fetching)
+                        return strings.t("watch.lastCheckedUpdating").arg(formatted);
+                      if (root.watchInfo.error !== "")
+                        return strings.t("watch.lastCheckedError").arg(formatted);
+                      return strings.t("watch.lastChecked").arg(formatted);
+                    }
+                    color: root.watchInfo.error !== "" ? Commons.Color.warning : root.dim
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                    elide: Text.ElideRight
+                  }
+                }
+
+                Button {
+                  Layout.alignment: Qt.AlignVCenter
+                  visible: root.watchInfo.canAcknowledge
+                  text: strings.t("watch.markSeen")
+                  bordered: true
+                  focusable: false
+                  foreground: root.foreground
+                  accent: root.accent
+                  fontFamily: root.fontFamily
+                  fontSize: Style.font.caption
+                  horizontalPadding: Style.space(8)
+                  verticalPadding: Style.space(4)
+                  onClicked: root.acknowledgeWatchedChannel()
                 }
               }
             }

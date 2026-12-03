@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "yamz8.newmarchy",
   "name": "newmarchy",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "author": "yamz8",
   "license": "MIT",
   "description": "A checklist of what's new in each Omarchy release, so you know you've seen it",
@@ -17,6 +17,24 @@
     "description": "Check off the breaking changes and highlights of the Omarchy release you're running",
     "category": "System",
     "defaultSection": "right",
-    "allowMultiple": false
+    "allowMultiple": false,
+    "defaults": {
+      "watchChannel": "Off"
+    },
+    "schema": [
+      {
+        "key": "watchChannel",
+        "type": "enum",
+        "label": "Watch release channel",
+        "options": [
+          "Off",
+          "Stable",
+          "RC",
+          "Edge"
+        ],
+        "defaultValue": "Off",
+        "description": "Show a bar badge when this Omarchy package channel publishes a newer version."
+      }
+    ]
   }
 }

@@ -7,7 +7,9 @@ after an update you can tell what's new and know you've actually seen it.
 
 - **Bar icon** for the release you're running: a circle that fills as you
   check items off, from empty to a full disc once you've seen everything.
-  Hover it for the count.
+  Hover it for the count. When you watch a release channel and it publishes a
+  newer Omarchy package, a small accent dot sits at the top-right corner of the
+  icon, distinct from the progress ring.
 - **Click** to open the checklist. It follows the release notes: for 4.5
   that's the topics of the [omarchy.org post](https://omarchy.org/news/2026/11/omarchy-4-5/),
   in page order, with each of the new default apps on a line of its own. The long lists under them (More features, Security, Fixes)
@@ -33,7 +35,8 @@ omarchy plugin add https://github.com/yamz8/newmarchy.git --enable
 ```
 
 Needs nothing beyond a standard Omarchy 4 install. It uses `curl` and `bash`
-to fetch the notes, `jq` to detect what you've tried, and `hyprctl`,
+to fetch the notes, `bsdtar` (shipped with `libarchive`/`pacman`) when watching
+a release channel, `jq` to detect what you've tried, and `hyprctl`,
 `uwsm-app` and the `omarchy-*` commands for the Try buttons.
 
 ## Keys
@@ -82,6 +85,40 @@ The installed version is read locally with `omarchy-version`, once an hour
 and whenever the panel opens, so the icon follows an update without a shell
 restart.
 
+## Watching a release channel
+
+Newmarchy can optionally watch an Omarchy package channel (**Off**, **Stable**,
+**RC**, or **Edge**; defaults to **Off**) independently of the machine's active
+update channel — for example, staying on Stable while watching RC. Set it from
+the **Watch channel** control inside the panel or via the `watchChannel` option
+on the `yamz8.newmarchy` entry in `~/.config/omarchy/shell.json`.
+
+- **Source of truth**: `bin/newmarchy-channel` fetches the watched channel's
+  official pacman package index over HTTPS for the machine's architecture
+  (`https://pkgs.omarchy.org/<channel>/<arch>/omarchy.db`, capped at 4 MiB) and
+  reads the published `omarchy` package version (`omarchy-dev` on Edge, matching
+  `omarchy-channel-set` and `omarchy-version`). Versions are ordered with
+  pacman's version comparison (`alpm_pkg_vercmp`). A GitHub release
+  announcement alone never triggers the badge.
+- **Schedule and resilience**: while watching is enabled, the channel is
+  checked at shell startup, every 30 minutes, on panel open (when older than
+  10 minutes), and on manual refresh (the panel's refresh button or
+  `omarchy-shell yamz8.newmarchy refresh`). When set to **Off**, no channel
+  requests or timers run. Transient fetch failures keep the last successful
+  version and timestamp while showing that the latest check failed; an
+  unavailable channel without a prior check is shown as unavailable rather than
+  up to date.
+- **Badge and acknowledgement**: when the watched channel publishes a package
+  newer than the installed version and it has not been acknowledged, the bar
+  icon shows a small accent dot at its top-right corner and the panel shows a
+  **Mark seen** button. Acknowledgements are saved per channel across restarts.
+  The badge reappears if a newer version (or package revision) is published on
+  that channel, and clears automatically when the installed version catches up
+  or watching is turned off.
+- **Read-only**: watching a channel never switches the system's update channel,
+  never refreshes `/var/lib/pacman`, and never installs packages. The badge is
+  only a notification.
+
 ## What it can tell you've tried
 
 `bin/newmarchy-detect` checks local state, read-only and offline, when the
@@ -109,7 +146,8 @@ both in `tests/fixtures/`.
 ## State
 
 What you've checked off is kept in `~/.local/state/newmarchy/seen.json`,
-keyed by release tag. Delete the file to start over.
+keyed by release tag. Per-channel watch acknowledgements are kept in
+`~/.local/state/newmarchy/watch.json`. Delete the files to start over.
 
 ## Remove
 
