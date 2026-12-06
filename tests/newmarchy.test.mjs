@@ -495,3 +495,29 @@ test("without the post, the link is to the notes the list came from", () => {
   assert.equal(notes.sourceUrl, "https://github.com/omacom/omarchy/releases/tag/v4.5.0-rc3")
   assert.equal(notes.sourceLabel, "v4.5.0-rc3")
 })
+
+test("attribution after a comma takes the comma with it", () => {
+  assert.equal(N.stripAttribution("Translate what omarchy update says, by @dhh in #19659 and #19649"), "Translate what omarchy update says")
+  assert.equal(N.stripAttribution("Fix the dock, in #123"), "Fix the dock")
+  // A comma inside the sentence stays.
+  assert.equal(N.stripAttribution("Add Notion, WeChat and more by @a in #1"), "Add Notion, WeChat and more")
+  const html = readFileSync(new URL("./fixtures/omarchy-4-6.html", import.meta.url), "utf8")
+  const titles = N.parseNewsPage(html).flatMap((section) => section.items.map((item) => item.title))
+  assert.deepEqual(plain(titles.filter((title) => /[,;]$/.test(title))), [])
+})
+
+test("a release candidate and the edge channel find their own release", () => {
+  const releases = N.parseReleases(JSON.stringify([
+    { tag_name: "v4.6.0", body: "x" },
+    { tag_name: "v4.6.0-rc2", prerelease: true, body: "x" },
+    { tag_name: "v4.6.0-rc1", prerelease: true, body: "x" },
+    { tag_name: "v4.5.0", body: "x" }
+  ]))
+  assert.equal(N.defaultTag(releases, "4.6.0rc1-1"), "v4.6.0-rc1")
+  assert.equal(N.defaultTag(releases, "4.6.0.rc2-1"), "v4.6.0-rc2")
+  assert.equal(N.defaultTag(releases, "4.6.0-rc2"), "v4.6.0-rc2")
+  // A candidate that is gone from the list falls back to its final release.
+  assert.equal(N.defaultTag(releases, "4.6.0rc9-1"), "v4.6.0")
+  assert.equal(N.defaultTag(releases, "4.5.0.r12.g1a2b3c4-1"), "v4.5.0")
+  assert.equal(N.baseVersion("4.6.0.r12.g1a2b3c4-1"), "4.6.0")
+})

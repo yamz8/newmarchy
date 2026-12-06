@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.8.0 — 2026-12-06
+
+- Add a filter over the list, All or To see (also on h), and an empty state
+  when everything is seen. Mark all seen, or Clear all, is a button in a
+  footer that also lists the keys.
+- Show how many rows of a titled section you have seen, with a hairline
+  that fills as you do.
+- Fold a seen row to one dim line, and show a "used" chip on a row that was
+  ticked because you used it (the old caption is its tooltip).
+- Open a row on a faint card, with its Try as a labelled button.
+- Put section titles in capitals by the rules of the language you picked.
+- Add a Persian translation.
+
+## 1.7.4 — 2026-12-06
+
+- Drop the comma left behind when the notes credit a line after one
+  ("…says, by @dhh in #19659"); 12 of the 4.6 post's lines ended in one.
+- Find the release you run on a release candidate (4.6.0rc1-1 is
+  v4.6.0-rc1) and on the edge channel (4.6.0.r12.g1a2b3c-1 is v4.6.0).
+- Read the state file before writing it, so a tick made by detection at
+  startup can no longer overwrite the ticks you made.
+
 ## 1.7.3 — 2026-12-06
 
 - Offer the fingerprint setup only where Omarchy finds a reader, and start

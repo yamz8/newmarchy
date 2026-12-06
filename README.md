@@ -13,6 +13,9 @@ after an update you can tell what's new and know you've actually seen it.
   in page order, with each new app and panel on a line of its own. The long
   lists under them (More hardware, More features, Fixes) sit collapsed
   underneath, readable but not counted.
+- **All / To see** over the list (or h) hides what you have seen, and a
+  seen row folds to one dim line. A titled section shows how many of its
+  rows you have seen.
 - **Click an item** to read its full text, and **tick its box** once you've
   seen it. The text keeps the notes' shape: paragraphs apart, bullets on a
   hanging indent, the line that introduces a list as a small label over it,
@@ -46,6 +49,7 @@ to fetch the notes, `jq` to detect what you've tried, and `hyprctl`,
 | Enter | Read the item's full text |
 | t | Try it |
 | a | Mark all seen, or clear them all |
+| h | Show only what is left to see, or everything |
 | Esc | Close |
 
 IPC, for a keybinding or a script:
@@ -119,7 +123,7 @@ For 4.5.0:
 
 The ▶ on an app's line shows only when that app is installed. Each item is
 ticked by detection at most once. If you untick it, it stays
-unticked. Items ticked this way say so under their title.
+unticked. Items ticked this way carry a "used" chip.
 
 The try commands and signals are written by hand per release in
 `Features.js`, keyed by item title; `tests/features.test.mjs` checks every

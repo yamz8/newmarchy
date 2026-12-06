@@ -36,8 +36,17 @@ function clip(text, limit) {
 // "4.5.0-3" (pacman pkgver-pkgrel) or "v4.5.0" or "4.5.0" -> "4.5.0".
 // Anything that is not a dotted version, such as "dev (abc123)", is "".
 function baseVersion(value) {
-  var match = /^v?(\d+(?:\.\d+){1,3})(?:[-+].*)?$/.exec(String(value || "").trim())
-  return match ? match[1] : ""
+  var parts = versionParts(value)
+  return parts ? parts.base : ""
+}
+
+// The installed version split into its release ("4.6.0") and, for a release
+// candidate, the tag of that candidate ("v4.6.0-rc1"). pacman writes a
+// candidate as 4.6.0rc1-1 or 4.6.0.rc1-1, the edge channel as 4.6.0.r12.g1a2b3c-1.
+function versionParts(value) {
+  var match = /^v?(\d+(?:\.\d+){1,3})(?:[-._]?(rc|beta|alpha)[-._]?(\d+))?(?:[-+._~].*)?$/i.exec(String(value || "").trim())
+  if (!match) return null
+  return { base: match[1], pre: match[2] ? "v" + match[1] + "-" + match[2].toLowerCase() + match[3] : "" }
 }
 
 // Tags come from the network and are used as keys in the state file, so only
@@ -222,8 +231,8 @@ function escapeMarkup(text) {
 // or "in 2550970". A bare hash needs a digit, so a word like "defaced"
 // is left alone.
 var REF = "(?:(?:[\\w.-]+\\/[\\w.-]+)?#\\d+|(?:[\\w.-]+\\/[\\w.-]+@)?(?=[0-9a-f]*\\d)[0-9a-f]{7,40})"
-var BY_ATTRIBUTION = new RegExp("\\s+by\\s+@[\\w-]+(?:\\s*(?:,|and)\\s*@[\\w-]+)*(?:\\s+in\\s+" + REF + "(?:\\s*(?:,|and)\\s*" + REF + ")*)?\\s*\\.?\\s*$", "i")
-var IN_ATTRIBUTION = new RegExp("\\s+in\\s+" + REF + "\\s*\\.?\\s*$", "i")
+var BY_ATTRIBUTION = new RegExp("[,;]?\\s+by\\s+@[\\w-]+(?:\\s*(?:,|and)\\s*@[\\w-]+)*(?:\\s+in\\s+" + REF + "(?:\\s*(?:,|and)\\s*" + REF + ")*)?\\s*\\.?\\s*$", "i")
+var IN_ATTRIBUTION = new RegExp("[,;]?\\s+in\\s+" + REF + "\\s*\\.?\\s*$", "i")
 
 function stripAttribution(text) {
   return String(text || "")
@@ -685,11 +694,14 @@ function withNews(notes, sections, url) {
 // when that is not in the list (a dev checkout, or a version too old to
 // appear), the newest final release.
 function defaultTag(releases, installedVersion) {
-  var base = baseVersion(installedVersion)
+  var parts = versionParts(installedVersion)
   var newest = ""
+  if (parts && parts.pre !== "") {
+    for (var p = 0; p < releases.length; p++) if (releases[p].tag === parts.pre) return releases[p].tag
+  }
   for (var i = 0; i < releases.length; i++) {
     if (releases[i].prerelease) continue
-    if (base !== "" && releases[i].tag === "v" + base) return releases[i].tag
+    if (parts && releases[i].tag === "v" + parts.base) return releases[i].tag
     if (newest === "") newest = releases[i].tag
   }
   return newest

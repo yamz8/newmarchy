@@ -53,5 +53,13 @@
   "try.power": "Open Power",
   "try.fingerprint": "Set up a fingerprint",
   "try.browser": "Open the browser",
-  "try.theme": "Pick a theme"
+  "try.theme": "Pick a theme",
+  "filter.all": "All · %1",
+  "filter.unseen": "To see · %1",
+  "group.count": "%1/%2",
+  "item.usedChip": "used",
+  "empty.caughtUp": "You've seen everything new in Omarchy %1.",
+  "footer.hints": "Space tick · Enter read · T try · H filter",
+  "action.markAll": "Mark all seen",
+  "action.clearAll": "Clear all"
 }

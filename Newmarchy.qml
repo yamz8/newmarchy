@@ -60,7 +60,15 @@ Panel {
   property var notes: null
   property var seen: ({})
   property var expanded: ({})
+  // The rows on show, in order, each with its place among them as `index`;
+  // allItems is the whole checklist, whatever the filter hides.
   property var items: []
+  property var allItems: []
+  // Show only what is left to see (h, or the filter over the list).
+  property bool hideSeen: false
+  // Nothing is written to the state file before it has been read, so a
+  // tick made by detection at startup can't overwrite the ones you made.
+  property bool seenReady: false
   property int cursor: 0
   property bool cursorActive: false
   // The checklist split by section, for the section headers; each item keeps
@@ -108,26 +116,45 @@ Panel {
   onSeenChanged: refreshItems()
 
   function refreshItems() {
-    var list = N.checklist(root.notes);
-    for (var i = 0; i < list.length; i++) {
-      var feature = F.featureFor(root.notes.tag, list[i].title);
-      list[i].tryLabel = F.canTry(feature, root.detectedSignals) ? feature.tryLabel : "";
-      list[i].seen = N.isSeen(root.seen, root.notes.tag, list[i].id);
-      list[i].used = list[i].seen && N.wasAutoTicked(root.seen, root.notes.tag, list[i].id);
-      list[i].expanded = !!root.expanded[list[i].id];
+    var all = N.checklist(root.notes);
+    for (var i = 0; i < all.length; i++) {
+      var feature = F.featureFor(root.notes.tag, all[i].title);
+      all[i].tryLabel = F.canTry(feature, root.detectedSignals) ? feature.tryLabel : "";
+      all[i].seen = N.isSeen(root.seen, root.notes.tag, all[i].id);
+      all[i].used = all[i].seen && N.wasAutoTicked(root.seen, root.notes.tag, all[i].id);
+      all[i].expanded = !!root.expanded[all[i].id];
     }
+    // Rows keep their section, as before; a section with a title shows how
+    // many of its rows you have seen, even the ones the filter hides.
     var groups = [];
-    for (var j = 0; j < list.length; j++) {
-      list[j].index = j;
-      if (groups.length === 0 || groups[groups.length - 1].title !== list[j].section)
-        groups.push({
-          title: list[j].section,
-          items: []
-        });
-      groups[groups.length - 1].items.push(list[j]);
+    var list = [];
+    for (var j = 0; j < all.length; j++) {
+      var key = all[j].section;
+      var last = groups.length > 0 ? groups[groups.length - 1] : null;
+      if (!last || last.key !== key) {
+        last = {
+          key: key,
+          title: all[j].section,
+          items: [],
+          done: 0,
+          total: 0
+        };
+        groups.push(last);
+      }
+      last.total++;
+      if (all[j].seen)
+        last.done++;
+      if (root.hideSeen && all[j].seen)
+        continue;
+      all[j].index = list.length;
+      list.push(all[j]);
+      last.items.push(all[j]);
     }
+    root.allItems = all;
     root.items = list;
-    root.groups = groups;
+    root.groups = groups.filter(function (group) {
+      return group.items.length > 0;
+    });
     var more = N.moreSections(root.notes);
     for (var m = 0; m < more.length; m++)
       more[m].open = !!root.moreOpen[more[m].title];
@@ -136,6 +163,8 @@ Panel {
   }
 
   function saveSeen(next) {
+    if (!root.seenReady)
+      return;
     root.seen = next;
     seenFile.setText(N.serializeSeen(next));
   }
@@ -150,8 +179,27 @@ Panel {
       root.setChecked([item.id], !item.seen);
   }
 
+  function markSeenReady() {
+    if (root.seenReady)
+      return;
+    root.seenReady = true;
+    root.applyDetection();
+  }
+
+  function setHideSeen(value) {
+    root.hideSeen = value;
+    root.cursor = 0;
+    root.refreshItems();
+  }
+
+  // Section titles in capitals, as the built-in panels show them, by the
+  // rules of the language you picked.
+  function caps(text) {
+    return String(text || "").toLocaleUpperCase(Commons.I18n.formatLocale);
+  }
+
   function toggleAll() {
-    root.setChecked(root.items.map(function (item) {
+    root.setChecked(root.allItems.map(function (item) {
       return item.id;
     }), root.unseen > 0);
   }
@@ -260,7 +308,7 @@ Panel {
   // Ticks what bin/newmarchy-detect has seen you use, at most once per item
   // (see N.applyDetected), so an untick sticks.
   function applyDetection() {
-    if (!root.notes || root.detectedSignals.length === 0)
+    if (!root.seenReady || !root.notes || root.detectedSignals.length === 0)
       return;
     var result = N.applyDetected(root.seen, root.notes.tag, F.detectedIds(root.notes, root.detectedSignals));
     if (result.ticked.length > 0)
@@ -469,8 +517,14 @@ Panel {
     watchChanges: true
     atomicWrites: true
     printErrors: false
-    onLoaded: root.seen = N.parseSeen(text())
-    onLoadFailed: root.seen = ({})
+    onLoaded: {
+      root.seen = N.parseSeen(text());
+      root.markSeenReady();
+    }
+    onLoadFailed: {
+      root.seen = ({});
+      root.markSeenReady();
+    }
     onFileChanged: reload()
   }
 
@@ -500,8 +554,8 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: keys
-    contentWidth: popout.fittedContentWidth(Style.space(380))
-    contentHeight: popout.fittedContentHeight(column.implicitHeight, Style.space(560))
+    contentWidth: popout.fittedContentWidth(Style.space(420))
+    contentHeight: popout.fittedContentHeight(column.implicitHeight + footer.implicitHeight + Style.space(10), Style.space(600))
 
     PanelKeyCatcher {
       id: keys
@@ -531,12 +585,18 @@ Panel {
           root.tryItem(root.cursorItem());
         else if (text === "a")
           root.toggleAll();
+        else if (text === "h")
+          root.setHideSeen(!root.hideSeen);
       }
 
       Flickable {
         id: panelFlick
 
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: footer.top
+        anchors.bottomMargin: Style.space(10)
         contentWidth: width
         contentHeight: column.implicitHeight
         clip: true
@@ -551,7 +611,7 @@ Panel {
           id: column
 
           width: panelFlick.width
-          spacing: Style.space(12)
+          spacing: Style.space(10)
 
           PanelHero {
             width: parent.width
@@ -597,8 +657,6 @@ Panel {
 
             // PanelHero resolves `root` to itself inside this component, so
             // the panel's state is reached through `popout.owner`.
-            // One accent-tinted square, like the Agents panel's hero buttons.
-            // Mark all / clear stays on the `a` key.
             trailingControl: Component {
               Rectangle {
                 id: notesButton
@@ -638,9 +696,27 @@ Panel {
             }
           }
 
+          // Everything, or only what is left to see (h).
+          ButtonGroup {
+            visible: root.counts.total > 0
+            width: parent.width
+            options: [
+              { value: "all", label: strings.t("filter.all").arg(Commons.I18n.formatNumber(root.counts.total)) },
+              { value: "unseen", label: strings.t("filter.unseen").arg(Commons.I18n.formatNumber(root.unseen)) }
+            ]
+            value: root.hideSeen ? "unseen" : "all"
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            fontSize: Style.font.bodySmall
+            focusable: false
+            onChanged: function (value) {
+              root.setHideSeen(value === "unseen");
+            }
+          }
+
           Text {
             width: parent.width
-            visible: root.items.length === 0
+            visible: root.counts.total === 0
             text: root.errorText !== "" ? root.errorText : root.fetching || !root.notes ? strings.t("empty.loading") : strings.t("empty.noNotes")
             textFormat: Text.PlainText
             color: root.dim
@@ -649,35 +725,136 @@ Panel {
             wrapMode: Text.WordWrap
           }
 
+          // Nothing left to see: say so, rather than an empty list.
+          Column {
+            visible: root.counts.total > 0 && root.items.length === 0
+            width: parent.width
+            topPadding: Style.space(18)
+            bottomPadding: Style.space(18)
+            spacing: Style.space(6)
+
+            Text {
+              anchors.horizontalCenter: parent.horizontalCenter
+              text: "✓"
+              textFormat: Text.PlainText
+              color: root.accent
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.displayLarge
+              font.bold: true
+            }
+
+            Text {
+              anchors.horizontalCenter: parent.horizontalCenter
+              text: strings.t("hero.allSeen")
+              textFormat: Text.PlainText
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+              font.bold: true
+            }
+
+            Text {
+              width: parent.width
+              horizontalAlignment: Text.AlignHCenter
+              text: strings.t("empty.caughtUp").arg(root.notes ? String(root.notes.tag).replace(/^v/, "") : "")
+              textFormat: Text.PlainText
+              color: root.dim
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
+            }
+          }
+
           Repeater {
             id: groupRepeater
 
             model: root.groups
 
+            // A run of rows. The ones that sit under a heading on the page
+            // ("New Omarchy apps") get that heading, with how many of them
+            // you have seen and a hairline that fills as you do.
             Column {
               id: group
 
               required property var modelData
+              required property int index
               property alias rows: rowRepeater
+              readonly property bool titled: String(group.modelData.title) !== ""
+              readonly property bool firstLoose: !titled && index === 0
 
               width: column.width
-              spacing: Style.space(10)
+              spacing: Style.space(6)
 
               PanelSeparator {
+                visible: !group.firstLoose
                 width: parent.width
                 foreground: root.foreground
               }
 
-              PanelSectionHeader {
-                visible: String(group.modelData.title) !== ""
-                text: String(group.modelData.title).toUpperCase()
-                foreground: root.foreground
-                fontFamily: root.fontFamily
+              Item {
+                visible: group.titled
+                width: parent.width
+                implicitHeight: groupHeader.implicitHeight + Style.space(6)
+
+                PanelSectionHeader {
+                  id: groupHeader
+
+                  // Latin titles in a right-to-left panel still start at its leading edge.
+                  horizontalAlignment: Text.AlignLeft
+
+                  anchors.left: parent.left
+                  anchors.leftMargin: Style.space(10)
+                  anchors.right: groupCount.left
+                  text: root.caps(group.modelData.title)
+                  foreground: root.foreground
+                  fontFamily: root.fontFamily
+                  elide: Text.ElideRight
+                }
+
+                Text {
+                  id: groupCount
+
+                  anchors.right: parent.right
+                  anchors.rightMargin: Style.space(10)
+                  anchors.baseline: groupHeader.baseline
+                  text: strings.t("group.count").arg(Commons.I18n.formatNumber(group.modelData.done)).arg(Commons.I18n.formatNumber(group.modelData.total))
+                  textFormat: Text.PlainText
+                  color: group.modelData.done >= group.modelData.total ? root.accent : root.dim
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                }
+
+                Rectangle {
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  anchors.leftMargin: Style.space(10)
+                  anchors.rightMargin: Style.space(10)
+                  anchors.bottom: parent.bottom
+                  height: Math.max(1, Style.space(2))
+                  radius: height / 2
+                  color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.12)
+
+                  Rectangle {
+                    anchors.left: parent.left
+                    width: parent.width * (group.modelData.total > 0 ? group.modelData.done / group.modelData.total : 0)
+                    height: parent.height
+                    radius: parent.radius
+                    color: root.accent
+                    Behavior on width {
+                      NumberAnimation {
+                        duration: Style.duration(220)
+                        easing.type: Easing.Bezier
+                        easing.bezierCurve: Style.easeOut
+                      }
+                    }
+                  }
+                }
               }
 
               Column {
                 width: parent.width
-                spacing: Style.space(4)
+                spacing: Style.space(2)
 
                 Repeater {
                   id: rowRepeater
@@ -720,9 +897,13 @@ Panel {
                 PanelSectionHeader {
                   id: moreHeader
 
+                  // Latin titles in a right-to-left panel still start at its leading edge.
+                  horizontalAlignment: Text.AlignLeft
+
                   anchors.left: parent.left
+                  anchors.leftMargin: Style.space(10)
                   anchors.right: moreChevron.left
-                  text: String(moreGroup.modelData.title).toUpperCase() + " · " + Commons.I18n.formatNumber(moreGroup.modelData.items.length)
+                  text: root.caps(moreGroup.modelData.title) + " · " + Commons.I18n.formatNumber(moreGroup.modelData.items.length)
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                 }
@@ -793,21 +974,79 @@ Panel {
           }
         }
       }
+
+      // Pinned under the list: the keys, and one action for everything.
+      Item {
+        id: footer
+
+        visible: root.counts.total > 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        implicitHeight: visible ? Math.max(hints.implicitHeight, markAll.implicitHeight) + footerRule.height + Style.space(8) : 0
+
+        PanelSeparator {
+          id: footerRule
+
+          anchors.top: parent.top
+          width: parent.width
+          foreground: root.foreground
+        }
+
+        Text {
+          id: hints
+
+          anchors.left: parent.left
+          anchors.leftMargin: Style.space(10)
+          anchors.right: markAll.left
+          anchors.rightMargin: Style.space(8)
+          anchors.verticalCenter: markAll.verticalCenter
+          text: strings.t("footer.hints")
+          textFormat: Text.PlainText
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          elide: Text.ElideRight
+        }
+
+        Button {
+          id: markAll
+
+          anchors.right: parent.right
+          anchors.bottom: parent.bottom
+          text: root.unseen > 0 ? strings.t("action.markAll") : strings.t("action.clearAll")
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          fontSize: Style.font.caption
+          bordered: true
+          onClicked: root.toggleAll()
+        }
+      }
     }
   }
 
   // One checklist item, built like the rows of the built-in panels: shared
   // cursor chrome, a checkbox like MultiSelect's, a title over a dim caption,
-  // and an icon action on the trailing edge.
+  // and the item's Try on the trailing edge. A seen row folds to one dim line,
+  // so what is left to see stands out; an open row sits on a faint card.
   component ItemRow: CursorSurface {
     id: itemRow
 
     property var item: ({})
     readonly property bool canTry: String(item.tryLabel || "") !== ""
+    readonly property bool seen: !!item.seen
+    readonly property bool open: !!item.expanded
 
     hasCursor: root.cursorActive && root.cursor === item.index
     foreground: root.foreground
-    implicitHeight: rowContent.implicitHeight + Style.spacing.rowPaddingX
+    implicitHeight: rowContent.implicitHeight + Style.spacing.rowPaddingX * (seen && !open ? 0.6 : 1)
+
+    Rectangle {
+      anchors.fill: parent
+      visible: itemRow.open
+      radius: Style.cornerRadius
+      color: Style.normalFillFor(root.foreground, root.accent)
+    }
 
     MouseArea {
       anchors.fill: parent
@@ -827,8 +1066,8 @@ Panel {
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       anchors.leftMargin: Style.space(10)
-      anchors.rightMargin: Style.space(10)
-      spacing: Style.space(8)
+      anchors.rightMargin: Style.space(8)
+      spacing: Style.space(10)
 
       BorderSurface {
         id: checkbox
@@ -838,12 +1077,12 @@ Panel {
         width: Style.space(16)
         height: Style.space(16)
         radius: Math.max(2, Style.cornerRadius / 2)
-        color: itemRow.item.seen ? Style.selectedFillFor(root.foreground, root.accent) : "transparent"
-        borderSpec: itemRow.item.seen ? Border.controlSpec("selected", root.foreground, root.accent) : Border.controlSpec("normal", root.foreground, root.accent)
+        color: itemRow.seen ? Style.selectedFillFor(root.foreground, root.accent) : "transparent"
+        borderSpec: itemRow.seen ? Border.controlSpec("selected", root.foreground, root.accent) : Border.controlSpec("normal", root.foreground, root.accent)
 
         Text {
           anchors.centerIn: parent
-          visible: !!itemRow.item.seen
+          visible: itemRow.seen
           text: "✓"
           textFormat: Text.PlainText
           color: Style.selectedStateColor(root.foreground, root.accent)
@@ -862,25 +1101,64 @@ Panel {
 
       ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.space(1)
+        spacing: Style.space(2)
 
-        Text {
+        RowLayout {
           Layout.fillWidth: true
-          text: String(itemRow.item.title || "")
-          textFormat: Text.PlainText
-          color: itemRow.item.seen ? root.dim : root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.body
-          wrapMode: Text.WordWrap
-          maximumLineCount: itemRow.item.expanded ? 6 : 2
-          elide: Text.ElideRight
+          spacing: Style.space(6)
+
+          Text {
+            Layout.fillWidth: true
+            text: String(itemRow.item.title || "")
+            textFormat: Text.PlainText
+            color: itemRow.seen && !itemRow.open ? root.dim : root.foreground
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.body
+            font.bold: itemRow.open
+            wrapMode: itemRow.seen && !itemRow.open ? Text.NoWrap : Text.WordWrap
+            maximumLineCount: itemRow.open ? 6 : 2
+            elide: Text.ElideRight
+          }
+
+          // Ticked for you, because you've used it.
+          Rectangle {
+            visible: !!itemRow.item.used
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: usedLabel.implicitWidth + Style.space(10)
+            implicitHeight: usedLabel.implicitHeight + Style.space(2)
+            radius: height / 2
+            color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
+
+            Text {
+              id: usedLabel
+
+              anchors.centerIn: parent
+              text: strings.t("item.usedChip")
+              textFormat: Text.PlainText
+              color: root.accent
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            MouseArea {
+              id: usedMouse
+              anchors.fill: parent
+              hoverEnabled: true
+            }
+
+            PanelToolTip {
+              visible: usedMouse.containsMouse
+              text: strings.t("item.used")
+            }
+          }
         }
 
-        // Collapsed: the first line of the detail, or why it was ticked.
+        // Collapsed and still to see: the first line of the detail.
         Text {
           Layout.fillWidth: true
-          visible: !itemRow.item.expanded && text !== ""
-          text: itemRow.item.used ? strings.t("item.used") : String(itemRow.item.detail || "").split("\n")[0].replace(/^\s*•\s*/, "")
+          visible: !itemRow.open && !itemRow.seen && text !== ""
+          text: String(itemRow.item.detail || "").split("\n")[0].replace(/^\s*•\s*/, "")
           textFormat: Text.PlainText
           color: root.dim
           font.family: root.fontFamily
@@ -892,18 +1170,34 @@ Panel {
         // Expanded: the whole detail, in its paragraphs, lists and code.
         DetailBlocks {
           Layout.fillWidth: true
-          Layout.topMargin: Style.space(2)
-          visible: !!itemRow.item.expanded
-          blocks: !itemRow.item.expanded ? [] : itemRow.item.blocks && itemRow.item.blocks.length > 0 ? itemRow.item.blocks : itemRow.item.detail ? [{ kind: "p", text: String(itemRow.item.detail), plain: String(itemRow.item.detail) }] : []
+          Layout.topMargin: Style.space(4)
+          Layout.bottomMargin: Style.space(2)
+          visible: itemRow.open
+          blocks: !itemRow.open ? [] : itemRow.item.blocks && itemRow.item.blocks.length > 0 ? itemRow.item.blocks : itemRow.item.detail ? [{ kind: "p", text: String(itemRow.item.detail), plain: String(itemRow.item.detail) }] : []
+        }
+
+        // An open row says what its Try does, in words.
+        Button {
+          visible: itemRow.open && itemRow.canTry
+          Layout.topMargin: Style.space(4)
+          text: itemRow.item.tryLabel ? strings.t(itemRow.item.tryLabel) : ""
+          iconText: root.tryIcon
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          fontSize: Style.font.caption
+          iconSize: Style.font.caption
+          bordered: true
+          onClicked: root.tryItem(itemRow.item)
         }
       }
 
       PanelActionButton {
         Layout.alignment: Qt.AlignTop
-        visible: itemRow.canTry
+        visible: itemRow.canTry && !itemRow.open
         iconText: root.tryIcon
         tooltipText: itemRow.item.tryLabel ? strings.t(itemRow.item.tryLabel) : ""
         foreground: root.foreground
+        hoverColor: root.accent
         fontFamily: root.fontFamily
         hasCursor: itemRow.hasCursor
         onClicked: root.tryItem(itemRow.item)
