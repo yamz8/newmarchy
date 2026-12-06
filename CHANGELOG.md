@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.8.0 — 2026-12-06
+
+- Watch an Omarchy release channel (**Off**, **Stable**, **RC**, or **Edge**,
+  default **Off**) independently of the machine's active update channel, from
+  the panel or `watchChannel` in `shell.json`.
+- Reads the published package version from the official Omarchy package index
+  (`https://pkgs.omarchy.org/<channel>/<arch>/omarchy.db`, `omarchy` on
+  Stable/RC and `omarchy-dev` on Edge) using pacman version ordering, strictly
+  read-only. Checks at startup, every 30 minutes while watching, and on manual
+  refresh; keeps the last good result on transient failures and distinguishes
+  unavailable from up to date.
+- Shows a small accent dot badge on the bar icon (distinct from the checklist
+  progress ring) when a watched channel publishes a newer unacknowledged
+  version, with per-channel **Mark seen** persistence in `watch.json`.
+
 ## 1.7.3 — 2026-12-06
 
 - Offer the fingerprint setup only where Omarchy finds a reader, and start

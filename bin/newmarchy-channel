@@ -1,0 +1,51 @@
+#!/bin/bash
+# Fetches the published Omarchy package metadata from an official Omarchy
+# pacman repository index for this machine's architecture and prints its desc
+# file to stdout. Strictly read-only: downloads into a private temporary file
+# and removes it on exit; never touches /etc/pacman.conf, /var/lib/pacman, or
+# the system's active update channel.
+
+set -o pipefail
+
+channel="${1:-}"
+arch="${2:-$(uname -m)}"
+
+case "$channel" in
+  stable | rc) pkg="omarchy" ;;
+  edge) pkg="omarchy-dev" ;;
+  *) exit 2 ;;
+esac
+
+if [[ ! $arch =~ ^[A-Za-z0-9_]+$ ]]; then
+  exit 2
+fi
+
+url="https://pkgs.omarchy.org/${channel}/${arch}/omarchy.db"
+max_bytes=$((4 * 1024 * 1024))
+
+tmp=$(mktemp) || exit 1
+trap 'rm -f "$tmp"' EXIT
+
+curl -fsSL --proto =https --max-time 15 --connect-timeout 5 \
+  --max-filesize "$max_bytes" --user-agent newmarchy/1.0 -- "$url" \
+  | head -c $((max_bytes + 1)) > "$tmp"
+status=${PIPESTATUS[0]}
+if (( status != 0 )); then
+  exit "$status"
+fi
+
+size=$(wc -c < "$tmp" 2>/dev/null || echo 0)
+if (( size == 0 )); then
+  exit 3
+fi
+if (( size > max_bytes )); then
+  exit 63
+fi
+
+entry=$(bsdtar -tf "$tmp" 2>/dev/null | grep -E "^${pkg}-[0-9][^/]*/desc$" | head -n 1)
+if [[ -z $entry ]]; then
+  exit 3
+fi
+
+bsdtar -xOf "$tmp" -- "$entry" 2>/dev/null | head -c 65536
+exit ${PIPESTATUS[0]}
