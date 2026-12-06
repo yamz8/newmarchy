@@ -280,33 +280,89 @@ test("a stable release's omarchy.org link is found, and only that shape of link"
   assert.equal(N.newsUrlFor({ ...stable, body: "Notes: https://omarchy.org/news/2026/11/omarchy-4-5" }), "https://omarchy.org/news/2026/11/omarchy-4-5/")
 })
 
+test("4.6 follows the official destination and shows subtopics and hotkeys", () => {
+  const body = "[Release notes: https://omarchy.org/news/2026/11/omarchy-4-5/](https://omarchy.org/news/2026/12/omarchy-4-6/)"
+  const releases = N.parseReleases(JSON.stringify([{ tag_name: "v4.6.0", body }]))
+  const tag = N.defaultTag(releases, "4.6.0-1")
+  const url = N.newsUrlFor(N.findRelease(releases, tag))
+  assert.equal(url, "https://omarchy.org/news/2026/12/omarchy-4-6/")
+  assert.equal(N.newsUrlFor({ body: "[Notes](https://omarchy.org.evil.invalid/news/2026/12/omarchy-4-6/)" }), "")
+  const html = readFileSync(new URL("./fixtures/omarchy-4-6.html", import.meta.url), "utf8")
+  const notes = N.withNews(N.notesFor(releases, tag), N.parseNewsPage(html), url)
+  assert.equal(notes.tag, "v4.6.0")
+  const items = plain(N.checklist(notes))
+  assert.deepEqual(items.map((item) => item.title), [
+    "Local models for your agents",
+    "Fortnite, Secure Boot, and no more BIOS",
+    "NVIDIA RTX Spark and DGX Spark",
+    "A dock on every workspace",
+    "Tiling, refined",
+    "Icon sets in your theme’s colors",
+    "Folio for files",
+    "Omaview for pictures, video, and music",
+    "Plain for config files",
+    "Fantasi makes your images, videos, and music ideas come to life",
+    "Flowtunes makes music",
+    "Game Vibes",
+    "A new login and boot",
+    "Fingerprint setup in one panel",
+    "Installations that can match an F1 pitstop",
+    "Omarchy China",
+    "Google Chrome is the new default browser",
+    "Themes that move",
+    "Displays", "Power", "New panels",
+    "Faster everywhere",
+    "Snapdragon laptops",
+    "Changed defaults and hotkeys",
+    "Apple Silicon improvements"
+  ])
+  const byTitle = Object.fromEntries(items.map((item) => [item.title, item]))
+  // A topic that opens on prose is not split by the bold names inside it.
+  assert.match(byTitle["Fortnite, Secure Boot, and no more BIOS"].detail, /A new bootloader\./)
+  // Each app under "New Omarchy apps" has its own subheading and keeps all its paragraphs.
+  assert.equal(byTitle["Folio for files"].blocks.length, 3)
+  assert.match(byTitle["Folio for files"].detail, /^Folio is Omarchy’s own file manager/)
+  // What follows the last named panel stays, under the topic's own title.
+  assert.ok(!byTitle["Power"].detail.includes("monitors.lua"))
+  assert.match(byTitle["New panels"].detail, /monitors\.lua/)
+  assert.match(byTitle["New panels"].detail, /camera panel/)
+  assert.match(byTitle["Changed defaults and hotkeys"].detail, /Touchpad gestures are on by default/)
+  assert.deepEqual(plain(N.moreSections(notes).map((section) => [section.title, section.items.length])), [
+    ["More hardware", 8], ["More features", 27], ["Fixes", 56]
+  ])
+})
+
 test("the omarchy.org post follows the page: its topics, then its lists", () => {
   const sections = plain(N.parseNewsPage(page))
   assert.deepEqual(sections.map((s) => [s.title, s.key, s.items.length]), [
-    ["", true, 22],
+    ["", true, 23],
     ["More features", false, 29],
     ["Security", false, 13],
     ["Fixes", false, 215]
   ])
   const topics = sections[0].items.map((i) => i.title)
   assert.equal(topics[0], "Floating workspaces with a dock")
-  assert.equal(topics[21], "Changed hotkeys")
+  assert.equal(topics[22], "Changed hotkeys")
   assert.ok(topics.includes("Omarchy on Apple Silicon"))
 })
 
 test("a topic of named apps lists each app in its place", () => {
   const items = plain(N.parseNewsPage(page))[0].items
   const topics = items.map((i) => i.title)
-  assert.ok(!topics.includes("Five new default apps"))
-  assert.deepEqual(topics.slice(4, 12), [
+  assert.deepEqual(topics.slice(4, 13), [
     "Sign in to captive Wi-Fi portals",
     "Hype", "Signed", "Disktree", "Monologue", "Gliff", "Elsewhen",
+    "Five new default apps",
     "Microsoft 365"
   ])
   const hype = items.find((i) => i.title === "Hype")
   assert.match(hype.detail, /^Hype makes presentations from a single Markdown file/)
   assert.ok(!hype.detail.includes("Signed"))
-  assert.match(items.find((i) => i.title === "Elsewhen").detail, /^And there’s Elsewhen, a world clock/)
+  const elsewhen = items.find((i) => i.title === "Elsewhen").detail
+  assert.match(elsewhen, /^And there’s Elsewhen, a world clock/)
+  // What follows the last app is about the topic, so it keeps the topic's title.
+  assert.ok(!elsewhen.includes("OBS Studio"))
+  assert.match(items.find((i) => i.title === "Five new default apps").detail, /no longer ship OBS Studio/)
 })
 
 test("one bold name in a topic does not split it, and ids keep their old key", () => {
@@ -426,7 +482,7 @@ test("with the post read, the checklist and the link follow it", () => {
   const notes = N.withNews(N.notesFor(N.parseReleases(feed), "v4.5.0"), N.parseNewsPage(page), "https://omarchy.org/news/2026/11/omarchy-4-5/")
   assert.equal(notes.sourceUrl, "https://omarchy.org/news/2026/11/omarchy-4-5/")
   assert.equal(notes.sourceLabel, "omarchy.org")
-  assert.deepEqual(plain(N.progress(notes, {})), { done: 0, total: 22 })
+  assert.deepEqual(plain(N.progress(notes, {})), { done: 0, total: 23 })
   assert.deepEqual(plain(N.moreSections(notes)).map((s) => [s.title, s.items.length]), [
     ["More features", 29],
     ["Security", 13],

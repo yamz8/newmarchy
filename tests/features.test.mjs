@@ -18,6 +18,10 @@ const titles = notes.sections.flatMap((section) => section.items.map((item) => i
 const page = readFileSync(new URL("./fixtures/omarchy-4-5.html", import.meta.url), "utf8")
 const news = { tag: "v4.5.0", sections: N.parseNewsPage(page) }
 const newsTitles = news.sections.flatMap((section) => section.items.map((item) => item.title))
+const news46 = {
+  tag: "v4.6.0",
+  sections: N.parseNewsPage(readFileSync(new URL("./fixtures/omarchy-4-6.html", import.meta.url), "utf8"))
+}
 
 test("every mapped feature names a real item in the omarchy.org post or the rc3 notes", () => {
   for (const title of Object.keys(N.FEATURES["4.5.0"]))
@@ -42,10 +46,44 @@ test("each new app's Try is offered only once the app is found installed", () =>
   assert.deepEqual(plain(N.parseSignals("has-gliff gliff has-nothing")), ["has-gliff", "gliff"])
 })
 
+test("4.6 maps Try buttons and usage signals to the official checklist", () => {
+  const checklist = N.checklist(news46)
+  for (const title of Object.keys(N.FEATURES["4.6.0"]))
+    assert.ok(checklist.some((item) => item.title === title), `no item titled "${title}"`)
+  const folio = N.featureFor(news46.tag, "Folio for files")
+  assert.equal(N.canTry(folio, ["folio"]), false)
+  assert.equal(N.canTry(folio, ["has-folio"]), true)
+  const ids = N.detectedIds(news46, N.parseSignals("folio omaview fantasi has-flowtunes has-plain"))
+  assert.deepEqual(plain(checklist.filter((item) => ids.includes(item.id)).map((item) => item.title)), [
+    "Folio for files", "Omaview for pictures, video, and music",
+    "Fantasi makes your images, videos, and music ideas come to life"
+  ])
+})
+
+test("4.6 ticks each item from its own signal, as 4.5 does", () => {
+  const checklist = N.checklist(news46)
+  const ticked = (signals) => plain(checklist.filter((item) => N.detectedIds(news46, N.parseSignals(signals)).includes(item.id)).map((item) => item.title))
+  assert.deepEqual(ticked("plain"), ["Plain for config files"])
+  assert.deepEqual(ticked("flowtunes"), ["Flowtunes makes music"])
+  assert.deepEqual(ticked("local-model"), ["Local models for your agents"])
+  assert.deepEqual(ticked("icon-set"), ["Icon sets in your theme’s colors"])
+  assert.deepEqual(ticked("chrome"), ["Google Chrome is the new default browser"])
+  assert.deepEqual(ticked("fingerprint"), ["Fingerprint setup in one panel"])
+  assert.deepEqual(ticked("moving-theme"), ["Themes that move"])
+  // The fingerprint setup is offered only where a reader is found.
+  const fingerprint = N.featureFor(news46.tag, "Fingerprint setup in one panel")
+  assert.equal(N.canTry(fingerprint, []), false)
+  assert.equal(N.canTry(fingerprint, ["has-fingerprint"]), true)
+  // Every app row in 4.6 can tick itself, as every app row in 4.5 can.
+  for (const title of ["Folio for files", "Omaview for pictures, video, and music", "Plain for config files",
+    "Fantasi makes your images, videos, and music ideas come to life", "Flowtunes makes music"])
+    assert.ok(N.featureFor(news46.tag, title).signal, `${title} has no signal`)
+})
+
 const strings = JSON.parse(readFileSync(new URL("../i18n/en.json", import.meta.url), "utf8"))
 
 test("every feature command is a fixed argv of plain or translated strings", () => {
-  for (const [title, feature] of Object.entries(N.FEATURES["4.5.0"])) {
+  for (const [title, feature] of Object.values(N.FEATURES).flatMap((release) => Object.entries(release))) {
     assert.ok(Array.isArray(feature.try) && feature.try.length > 0, title)
     for (const arg of feature.try) {
       if (typeof arg === "string") continue
@@ -54,6 +92,7 @@ test("every feature command is a fixed argv of plain or translated strings", () 
     }
     assert.equal(typeof strings[feature.tryLabel], "string", `${title}: missing label ${feature.tryLabel}`)
     if (feature.signal) assert.ok(N.SIGNALS.includes(feature.signal), `${title}: unknown signal ${feature.signal}`)
+    if (feature.needs) assert.ok(N.SIGNALS.includes(feature.needs), `${title}: unknown requirement ${feature.needs}`)
   }
 })
 

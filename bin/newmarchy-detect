@@ -49,6 +49,60 @@ for app in hype signed disktree monologue gliff; do
 done
 [[ -n $ran ]] && echo new-apps
 
+# Omarchy 4.6 apps: has-<app> when it is installed, so its Try is offered,
+# and <app> once it has kept something of its own. Folio, Fantasi and
+# Flowtunes keep Qt settings in ~/.config/<app>/<app>.conf, Omaview its
+# playback positions. Plain remembers only zoom and wrap, so it also counts
+# once it is the default editor.
+for app in folio omaview fantasi flowtunes; do
+  if [[ -e /usr/share/applications/$app.desktop || -e $share/applications/$app.desktop ]]; then
+    echo "has-$app"
+  fi
+done
+command -v plain >/dev/null && echo has-plain
+[[ -f $config/folio/folio.conf ]] && echo folio
+[[ -f $state/omaview/positions.json ]] && echo omaview
+[[ -f $config/fantasi/fantasi.conf ]] && echo fantasi
+[[ -f $config/flowtunes/flowtunes.conf ]] && echo flowtunes
+if [[ -f $config/plain/settings.conf ]] || [[ $(omarchy-default-editor 2>/dev/null) == plain ]]; then
+  echo plain
+fi
+
+# A local text model has been set up for the agents.
+if command -v jq >/dev/null; then
+  models=$(timeout 5 omarchy models status --json 2>/dev/null | jq -r '.models // {} | keys[]' 2>/dev/null)
+  if [[ -n $models ]]; then
+    text=$(timeout 5 omarchy models list --json 2>/dev/null |
+      jq -r '(if type == "array" then . else (.recipes // .) end)
+        | (if type == "object" then to_entries | map(.value + {id: .key}) else . end)
+        | .[] | select(.kind == "text") | (.id // .name)' 2>/dev/null)
+    grep -qxFf <(printf '%s\n' "$text") <<<"$models" && echo local-model
+  fi
+fi
+
+# An icon set has been picked under Appearance > Icons. The name is only
+# written by omarchy-icons-set.
+[[ -s $state/omarchy/current/icons.name ]] && echo icon-set
+
+# Google Chrome is the default browser.
+[[ $(omarchy-default-browser 2>/dev/null) == chrome ]] && echo chrome
+
+# A fingerprint is set up: the setup adds pam_fprintd to sudo's PAM stack.
+grep -qs 'pam_fprintd\.so' /etc/pam.d/sudo && echo fingerprint
+# A reader is present, by Omarchy's own check, so the setup can be offered.
+omarchy-hw-fingerprint 2>/dev/null && echo has-fingerprint
+
+# The current theme has a live background loop.
+theme_name=$(cat "$state/omarchy/current/theme.name" 2>/dev/null)
+if [[ -n $theme_name ]]; then
+  for dir in "$config/omarchy/themes/$theme_name" "${OMARCHY_PATH:-/usr/share/omarchy}/themes/$theme_name"; do
+    if compgen -G "$dir/backgrounds/loops/*" >/dev/null; then
+      echo moving-theme
+      break
+    fi
+  done
+fi
+
 # One of the two new themes is in use.
 theme=$(cat "$state/omarchy/current/theme.name" 2>/dev/null)
 case ${theme,,} in

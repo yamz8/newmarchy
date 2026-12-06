@@ -472,10 +472,14 @@ function notesFor(releases, tag) {
 // on omarchy.org ("Release notes: https://omarchy.org/news/2026/11/omarchy-4-5/"),
 // with the real notes on that page. Only that exact shape of URL is followed.
 var NEWS_URL = /https:\/\/omarchy\.org\/news\/\d{4}\/\d{2}\/[a-z0-9][a-z0-9-]{0,80}\/?(?=[\s)>\]"'.,;]|$)/
+var NEWS_LINK = /\]\((https:\/\/omarchy\.org\/news\/\d{4}\/\d{2}\/[a-z0-9][a-z0-9-]{0,80}\/?)\)/
 var MAX_PAGE = 2 * 1024 * 1024
 
 function newsUrlFor(release) {
   if (!release || release.prerelease) return ""
+  // The 4.6 link's label still shows the 4.5 URL. Prefer a link destination.
+  var link = NEWS_LINK.exec(release.body)
+  if (link) return link[1].replace(/\/?$/, "/")
   var match = NEWS_URL.exec(release.body)
   if (!match) return ""
   return match[0].replace(/\/?$/, "/")
@@ -541,33 +545,45 @@ function parseNewsPage(html) {
 
   var blocks = []
   var block = null
-  var tokens = /<(h2|p|li|pre)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi
+  var topic = null
+  var tokens = /<(h2|h3|p|li|pre)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi
   var match
   while ((match = tokens.exec(text)) !== null) {
     var tag = match[1].toLowerCase()
-    if (tag === "h2") {
+    if (tag === "h2" || tag === "h3") {
+      if (tag === "h3" && !topic) continue
       var heading = clip(htmlText(match[2]), MAX_TITLE)
-      block = heading === "" ? null : { title: heading, prose: 0, blocks: [], bullets: [], named: [] }
+      block = heading === "" ? null : { title: heading, prose: 0, blocks: [], bullets: [], named: [], parent: tag === "h3" ? topic : null }
+      if (tag === "h2") topic = block
       if (block) blocks.push(block)
       continue
     }
     if (!block) continue
     if (tag === "pre") {
       var code = htmlPre(match[2])
-      if (code !== "") block.blocks.push({ kind: "pre", text: code })
+      if (code !== "") {
+        block.blocks.push({ kind: "pre", text: code })
+        if (block.named.length > 0) block.named[block.named.length - 1].blocks.push({ kind: "pre", text: code })
+      }
       continue
     }
     if (tag === "p") {
       var para = htmlSpans(match[2])
-      if (plainText(para) !== "") {
+      var plain = plainText(para)
+      if (plain !== "" && !/^full changelog\s*:/i.test(plain)) {
         block.prose++
         block.blocks.push({ kind: "p", text: para })
         // A paragraph that opens on a bold name ("<strong>Hype</strong>
         // makes…", "And there's <strong>Elsewhen</strong>…") introduces one
         // thing of its own.
         var lead = NAMED_PARAGRAPH.exec(match[2])
-        var name = lead ? clip(htmlText(lead[1]), MAX_TITLE) : ""
+        // "<strong>Displays.</strong> The display panel…" names Displays.
+        var name = lead ? clip(htmlText(lead[1]), MAX_TITLE).replace(/\s*[.:]$/, "") : ""
+        if (block.prose === 1) block.startsWithName = name !== ""
         if (name !== "") block.named.push({ title: name, blocks: [{ kind: "p", text: para }] })
+        // A plain paragraph after a named one belongs to that thing, so
+        // nothing under the topic is lost when it is split by name.
+        else if (block.named.length > 0) block.named[block.named.length - 1].blocks.push({ kind: "p", text: para })
       }
       continue
     }
@@ -585,6 +601,7 @@ function parseNewsPage(html) {
     if (plainText(bullet) === "") continue
     block.bullets.push({ title: plainText(bullet), blocks: parts.slice(1) })
     block.blocks.push({ kind: "li", text: bullet })
+    if (block.named.length > 0) block.named[block.named.length - 1].blocks.push({ kind: "li", text: bullet })
   }
 
   function entry(section, title, blocks) {
@@ -597,8 +614,17 @@ function parseNewsPage(html) {
   var topics = { title: "", key: true, breaking: false, items: [] }
   var lists = []
   var itemCount = 0
+  for (var h = 0; h < blocks.length; h++) {
+    if (blocks[h].parent && blocks[h].blocks.length > 0) blocks[h].parent.hasSubtopics = true
+  }
   for (var i = 0; i < blocks.length && itemCount < MAX_ITEMS; i++) {
     var b = blocks[i]
+    if (b.hasSubtopics || b.blocks.length === 0) continue
+    if (b.parent || (b.prose === 0 && /^changed defaults and hotkeys$/i.test(b.title))) {
+      topics.items.push(entry("Highlights", b.title, b.blocks))
+      itemCount++
+      continue
+    }
     if (b.prose === 0 && b.bullets.length > 0) {
       if (lists.length >= MAX_SECTIONS - 1) continue
       var list = { title: b.title, key: false, breaking: false, items: [] }
@@ -613,9 +639,19 @@ function parseNewsPage(html) {
     if (b.prose === 0) continue
     // A topic that is a run of named things, such as "Five new default
     // apps", lists each thing in its place, so each can be tried and ticked.
-    if (b.named.length >= 2) {
+    if (b.startsWithName && b.named.length >= 2) {
+      // What follows the last named thing is about the topic, not that
+      // thing ("New panels" goes on to the camera panel and more), so it
+      // keeps the topic's title as a row of its own after the names.
+      var last = b.named[b.named.length - 1]
+      var rest = last.blocks.slice(1)
+      last.blocks = last.blocks.slice(0, 1)
       for (var n = 0; n < b.named.length && itemCount < MAX_ITEMS; n++) {
         topics.items.push(entry("Highlights", b.named[n].title, b.named[n].blocks))
+        itemCount++
+      }
+      if (rest.length > 0 && itemCount < MAX_ITEMS) {
+        topics.items.push(entry("Highlights", b.title, rest))
         itemCount++
       }
       continue

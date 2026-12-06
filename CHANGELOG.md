@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.0 — 2026-12-03
+## 1.8.0 — 2026-12-06
 
 - Watch an Omarchy release channel (**Off**, **Stable**, **RC**, or **Edge**,
   default **Off**) independently of the machine's active update channel, from
@@ -14,6 +14,37 @@
 - Shows a small accent dot badge on the bar icon (distinct from the checklist
   progress ring) when a watched channel publishes a newer unacknowledged
   version, with per-channel **Mark seen** persistence in `watch.json`.
+
+## 1.7.3 — 2026-12-06
+
+- Offer the fingerprint setup only where Omarchy finds a reader, and start
+  it through Omarchy's own setup command. Opening the panel begins the
+  setup, so it should not be one click away on a machine without a reader.
+## 1.7.2 — 2026-12-06
+
+- Auto-tick more of 4.6, as 4.5 does: Plain and Flowtunes (so every new app
+  can tick itself), a local text model, a picked icon set, Chrome as the
+  default browser, a fingerprint set up, and a theme with a live background.
+- Add Try buttons for the fingerprint panel, the browser, and the theme
+  picker.
+## 1.7.1 — 2026-12-06
+
+- Keep the text that follows the last named item in a topic. It becomes a
+  row under the topic's title: "New panels" in 4.6 (per-monitor display
+  settings, the camera panel and more) and "Five new default apps" in 4.5
+  (the apps no longer installed). It used to be dropped.
+- Name the 4.6 panels "Displays" and "Power", without the trailing period.
+- Test 4.6 against a copy of the real omarchy.org post.
+## 1.7.0 — 2026-12-05
+
+- Load the Omarchy 4.6 announcement by following the release link's actual
+  destination. Its link label still names the 4.5 announcement.
+- Give the 4.6 apps their own checklist entries. Add Try buttons for the
+  apps, agents, dock, icons, and system panels. Auto-tick Folio, Omaview,
+  and Fantasi when their local usage files exist.
+- Include changed defaults and hotkeys in the 4.6 checklist and keep the
+  full list of fixes in its collapsed section.
+- Use the shell's theme colors for the checklist and its progress indicator.
 
 ## 1.6.2 — 2026-11-13
 

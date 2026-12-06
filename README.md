@@ -10,10 +10,11 @@ after an update you can tell what's new and know you've actually seen it.
   Hover it for the count. When you watch a release channel and it publishes a
   newer Omarchy package, a small accent dot sits at the top-right corner of the
   icon, distinct from the progress ring.
-- **Click** to open the checklist. It follows the release notes: for 4.5
-  that's the topics of the [omarchy.org post](https://omarchy.org/news/2026/11/omarchy-4-5/),
-  in page order, with each of the new default apps on a line of its own. The long lists under them (More features, Security, Fixes)
-  sit collapsed underneath, readable but not counted.
+- **Click** to open the checklist. It follows the release notes: for 4.6
+  that's the topics of the [omarchy.org post](https://omarchy.org/news/2026/12/omarchy-4-6/),
+  in page order, with each new app and panel on a line of its own. The long
+  lists under them (More hardware, More features, Fixes) sit collapsed
+  underneath, readable but not counted.
 - **Click an item** to read its full text, and **tick its box** once you've
   seen it. The text keeps the notes' shape: paragraphs apart, bullets on a
   hanging indent, the line that introduces a list as a small label over it,
@@ -72,9 +73,13 @@ A stable release such as v4.5.0 is a short summary on GitHub with a link to
 its post on omarchy.org. When the release links to
 `https://omarchy.org/news/<year>/<month>/<slug>/`, newmarchy reads that page
 once and builds the checklist from it: each `<h2>` topic written as prose is
-an item, and a topic that is only a list is a collapsed section. A topic
-whose paragraphs each open on a bold name, as "Five new default apps" does
-(**Hype** …, **Signed** …), becomes one item per name in the same place.
+an item, and a topic that is only a list is a collapsed section, except
+"Changed defaults and hotkeys", which is counted. A topic with `<h3>`
+subheadings, as "New Omarchy apps" has in 4.6, becomes one item per
+subheading. A topic whose paragraphs each open on a bold name, as "New
+panels" does (**Displays.** …, **Power.** …), becomes one item per name in
+the same place; whatever follows the last name keeps the topic's title as an
+item of its own, so nothing on the page is dropped.
 
 Without such a link, or if the page can't be read, it falls back to GitHub.
 When a final release has less to check off than its last release candidate,
@@ -122,7 +127,22 @@ on the `yamz8.newmarchy` entry in `~/.config/omarchy/shell.json`.
 ## What it can tell you've tried
 
 `bin/newmarchy-detect` checks local state, read-only and offline, when the
-shell starts, when the panel opens, and once an hour. For 4.5.0 it ticks:
+shell starts, when the panel opens, and once an hour. For 4.6.0 it ticks:
+
+| Item | Signal |
+| --- | --- |
+| Local models for your agents | `omarchy models status` lists a text model that is set up |
+| Icon sets in your theme’s colors | an icon set has been picked (`icons.name` exists) |
+| Folio for files | Folio has a settings file |
+| Omaview for pictures, video, and music | Omaview has saved playback positions |
+| Plain for config files | Plain has a settings file, or it is the default editor |
+| Fantasi makes your images, videos, and music ideas come to life | Fantasi has a settings file |
+| Flowtunes makes music | Flowtunes has a settings file |
+| Fingerprint setup in one panel | `pam_fprintd` is in sudo's PAM stack |
+| Google Chrome is the new default browser | `omarchy-default-browser` says `chrome` |
+| Themes that move | the current theme has a live background loop |
+
+For 4.5.0:
 
 | Item | Signal |
 | --- | --- |
@@ -139,9 +159,9 @@ ticked by detection at most once. If you untick it, it stays
 unticked. Items ticked this way say so under their title.
 
 The try commands and signals are written by hand per release in
-`Features.js`, keyed by item title, for both the omarchy.org post and the
-rc3 notes; `tests/features.test.mjs` checks every one against copies of
-both in `tests/fixtures/`.
+`Features.js`, keyed by item title; `tests/features.test.mjs` checks every
+one against copies of the omarchy.org posts (and the 4.5 rc3 notes) in
+`tests/fixtures/`.
 
 ## State
 
