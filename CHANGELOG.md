@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.7 — 2026-12-07
+
+- Brighter text where there is something to read: the lists under the
+  collapsed sections (More hardware, More features, Fixes) and the full
+  text of an expanded item. Both were in the same dim gray as captions and
+  ticked titles, which was hard to read on a dark theme.
+
 ## 1.7.6 — 2026-12-07
 
 - Down (or j) on the last item scrolls to the end of the panel, so the

@@ -47,6 +47,9 @@ Panel {
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color accent: Commons.Color.accent
   readonly property color dim: Qt.darker(foreground, 1.55)
+  // Body text to read, not skim past: the lists under the collapsed
+  // sections and an expanded item's detail. Brighter than dim.
+  readonly property color soft: Qt.darker(foreground, 1.1)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   property string installedVersion: ""
@@ -804,7 +807,7 @@ Panel {
                       width: parent.width - moreDot.width - parent.spacing
                       text: parent.modelData.title
                       textFormat: Text.PlainText
-                      color: root.dim
+                      color: root.soft
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.bodySmall
                       wrapMode: Text.WordWrap
@@ -937,7 +940,7 @@ Panel {
   // paragraphs with room between them, bullets on a hanging indent, the line
   // that introduces a list as a small uppercase label over it, and code
   // blocks set in from a rule. Keys, commands and paths are in the
-  // foreground against the dim prose, so they can be picked out at a glance.
+  // foreground against the soft prose, so they can be picked out at a glance.
   // Prose is StyledText, but only as N.styledText returns it: everything from
   // the notes escaped, and the one tag in it the color added for code.
   component DetailBlocks: Column {
@@ -971,7 +974,7 @@ Panel {
           width: parent.width
           text: visible ? String(block.modelData.plain || "").replace(/:\s*$/, "").toUpperCase() : ""
           textFormat: Text.PlainText
-          color: root.dim
+          color: root.soft
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
           font.letterSpacing: 1
@@ -1020,7 +1023,7 @@ Panel {
           width: parent.width - x
           text: visible ? root.styled(block.modelData.text) : ""
           textFormat: Text.StyledText
-          color: root.dim
+          color: root.soft
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
           wrapMode: Text.WordWrap
