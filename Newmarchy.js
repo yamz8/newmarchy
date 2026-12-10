@@ -26,6 +26,11 @@ var SKIPPED_SECTIONS = /^(install|download|iso|checksums?|sha256|full changelog|
 // need to have seen. A release without either counts everything.
 var KEY_SECTIONS = /^(breaking|highlights?)\b/i
 var BREAKING_SECTION = /^breaking\b/i
+// A patch release (v4.6.1) has no highlights, only Improvements and Fixes.
+// Its fixes are mostly for one machine or another, so they are read, not
+// counted, as the Fixes on a release's omarchy.org post are.
+var FIX_SECTION = /^(bug\s+)?fix(es)?\b/i
+var IMPROVEMENT_SECTION = /^(improvements?|features?|enhancements?|changes)\b/i
 
 function clip(text, limit) {
   text = String(text || "")
@@ -231,13 +236,18 @@ function escapeMarkup(text) {
 // or "in 2550970". A bare hash needs a digit, so a word like "defaced"
 // is left alone.
 var REF = "(?:(?:[\\w.-]+\\/[\\w.-]+)?#\\d+|(?:[\\w.-]+\\/[\\w.-]+@)?(?=[0-9a-f]*\\d)[0-9a-f]{7,40})"
-var BY_ATTRIBUTION = new RegExp("[,;]?\\s+by\\s+@[\\w-]+(?:\\s*(?:,|and)\\s*@[\\w-]+)*(?:\\s+in\\s+" + REF + "(?:\\s*(?:,|and)\\s*" + REF + ")*)?\\s*\\.?\\s*$", "i")
-var IN_ATTRIBUTION = new RegExp("[,;]?\\s+in\\s+" + REF + "\\s*\\.?\\s*$", "i")
+// A list of names or refs can close on ", and": "#690, #692, and #712".
+var AND = "\\s*(?:,\\s*and\\b|,|\\band\\b)\\s*"
+var BY_ATTRIBUTION = new RegExp("[,;]?\\s+by\\s+@[\\w-]+(?:" + AND + "@[\\w-]+)*(?:\\s+in\\s+" + REF + "(?:" + AND + REF + ")*)?\\s*\\.?\\s*$", "i")
+var IN_ATTRIBUTION = new RegExp("[,;]?\\s+in\\s+" + REF + "(?:" + AND + REF + ")*\\s*\\.?\\s*$", "i")
+// Or a bare ref in parentheses, with no name: "(omacom/omarchy-pkgs#5089)".
+var PAREN_ATTRIBUTION = new RegExp("\\s*\\(" + REF + "(?:" + AND + REF + ")*\\)\\s*\\.?\\s*$", "i")
 
 function stripAttribution(text) {
   return String(text || "")
     .replace(BY_ATTRIBUTION, "")
     .replace(IN_ATTRIBUTION, "")
+    .replace(PAREN_ATTRIBUTION, "")
     .trim()
 }
 
@@ -778,15 +788,28 @@ function applyDetected(seen, tag, ids) {
 // What the panel lists: breaking changes and highlights when the release
 // has them. A big release also lists hundreds of fixes under Features,
 // Improvements and Fixes; those stay on the release page. A release without
-// either, such as a patch release, lists everything it has.
+// either, such as a patch release, lists everything; when it has Improvements
+// as well as Fixes, the Fixes sit collapsed under the checklist instead.
+function countsSection(notes) {
+  var hasKey = false, hasFixes = false, hasImprovements = false
+  for (var k = 0; k < notes.sections.length; k++) {
+    var section = notes.sections[k]
+    if (section.key) hasKey = true
+    else if (FIX_SECTION.test(section.title)) hasFixes = true
+    else if (IMPROVEMENT_SECTION.test(section.title)) hasImprovements = true
+  }
+  if (hasKey) return function (section) { return section.key }
+  if (hasFixes && hasImprovements) return function (section) { return !FIX_SECTION.test(section.title) }
+  return function () { return true }
+}
+
 function checklist(notes) {
   var items = []
   if (!notes) return items
-  var hasKey = false
-  for (var k = 0; k < notes.sections.length; k++) if (notes.sections[k].key) hasKey = true
+  var counts = countsSection(notes)
   for (var i = 0; i < notes.sections.length; i++) {
     var section = notes.sections[i]
-    if (hasKey && !section.key) continue
+    if (!counts(section)) continue
     for (var j = 0; j < section.items.length; j++) {
       var entry = section.items[j]
       items.push({ id: entry.id, title: entry.title, detail: entry.detail, blocks: entry.blocks || [], section: section.title, breaking: section.breaking })
@@ -800,12 +823,10 @@ function checklist(notes) {
 function moreSections(notes) {
   var more = []
   if (!notes) return more
-  var hasKey = false
-  for (var k = 0; k < notes.sections.length; k++) if (notes.sections[k].key) hasKey = true
-  if (!hasKey) return more
+  var counts = countsSection(notes)
   for (var i = 0; i < notes.sections.length; i++) {
     var section = notes.sections[i]
-    if (section.key) continue
+    if (counts(section)) continue
     var items = []
     for (var j = 0; j < section.items.length; j++) items.push({ id: section.items[j].id, title: section.items[j].title })
     more.push({ title: section.title, items: items })

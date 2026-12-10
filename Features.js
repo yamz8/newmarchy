@@ -8,6 +8,21 @@
 // { t: "key" } is replaced by that translated string when the command runs.
 
 var FEATURES = {
+  "4.6.1": {
+    // Improvements in the v4.6.1 notes on GitHub; the release has no post.
+    "Hide the idle mouse cursor while a game has focus": {
+      try: ["omarchy", "games", "vibes", "launch"],
+      tryLabel: "try.gameVibes"
+    },
+    "Refresh theme previews at desktop scale with Folio": {
+      try: ["omarchy-menu", "summon", "appearance.theme"],
+      tryLabel: "try.theme"
+    },
+    "Update the manual to match Omarchy 4.6": {
+      try: ["omarchy-launch-manual"],
+      tryLabel: "try.manual"
+    }
+  },
   "4.6.0": {
     "Local models for your agents": {
       try: ["omarchy-shell", "shell", "toggle", "omarchy.agents"],

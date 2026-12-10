@@ -506,6 +506,17 @@ test("attribution after a comma takes the comma with it", () => {
   assert.deepEqual(plain(titles.filter((title) => /[,;]$/.test(title))), [])
 })
 
+test("attribution that lists refs with a closing \"and\" or sits in parentheses is stripped", () => {
+  // From the v4.6.1 notes.
+  assert.equal(N.stripAttribution("Ship reproducible release ISOs by @emirb in omacom/omarchy-iso#690, #692, #700, #711, and #712"), "Ship reproducible release ISOs")
+  assert.equal(N.stripAttribution("Find Raspberry Pi 5 USB ports by @hegjon and @birkskyum in omacom/omarchy-iso#687 and #717"), "Find Raspberry Pi 5 USB ports")
+  assert.equal(N.stripAttribution("Fix Cua Hyprland plugin compatibility on 4.6.1 stable (omacom/omarchy-pkgs#5089)"), "Fix Cua Hyprland plugin compatibility on 4.6.1 stable")
+  assert.equal(N.stripAttribution("Fix hard-freezes in omarchy-mac 0.2.13-4 (omacom/omarchy-mac-pkgs#258)"), "Fix hard-freezes in omarchy-mac 0.2.13-4")
+  // A parenthesis that is not a ref stays, and so does "and" inside a sentence.
+  assert.equal(N.stripAttribution("Update graphics packages (mesa-aurora, and fex-emu)"), "Update graphics packages (mesa-aurora, and fex-emu)")
+  assert.equal(N.stripAttribution("Speed up installs, and boot by @a in #1, #2, and #3"), "Speed up installs, and boot")
+})
+
 test("a release candidate and the edge channel find their own release", () => {
   const releases = N.parseReleases(JSON.stringify([
     { tag_name: "v4.6.0", body: "x" },
@@ -520,4 +531,24 @@ test("a release candidate and the edge channel find their own release", () => {
   assert.equal(N.defaultTag(releases, "4.6.0rc9-1"), "v4.6.0")
   assert.equal(N.defaultTag(releases, "4.5.0.r12.g1a2b3c4-1"), "v4.5.0")
   assert.equal(N.baseVersion("4.6.0.r12.g1a2b3c4-1"), "4.6.0")
+})
+
+test("a patch release counts its Improvements and collapses its Fixes", () => {
+  const body = readFileSync(new URL("./fixtures/v4.6.1.md", import.meta.url), "utf8")
+  const notes = { tag: "v4.6.1", sections: N.parseNotes(body) }
+  const items = N.checklist(notes)
+  assert.equal(items.length, 12)
+  assert.ok(items.every((item) => item.section === "Improvements"))
+  const more = N.moreSections(notes)
+  assert.deepEqual(plain(more.map((section) => section.title)), ["Fixes"])
+  assert.ok(more[0].items.length > 30)
+  // Nothing of the credits is left in a title.
+  const titles = notes.sections.flatMap((section) => section.items.map((item) => item.title))
+  assert.deepEqual(plain(titles.filter((title) => /@|#\d|\bby…?$/.test(title))), [])
+})
+
+test("a release that is only fixes still lists them", () => {
+  const notes = { tag: "v9.0.1", sections: N.parseNotes("## Fixes\n\n- Fix a\n- Fix b\n") }
+  assert.equal(N.checklist(notes).length, 2)
+  assert.deepEqual(plain(N.moreSections(notes)), [])
 })

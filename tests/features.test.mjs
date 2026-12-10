@@ -150,3 +150,13 @@ test("tryArgv fills translated arguments and leaves the rest alone", () => {
   assert.deepEqual(argv, ["omarchy-notification-send", "-g", "󰎔", strings["try.cardTitle"], strings["try.cardBody"]])
   assert.deepEqual(plain(N.tryArgv(N.FEATURES["4.5.0"]["Agent upgrades"], () => "x")), plain(N.FEATURES["4.5.0"]["Agent upgrades"].try))
 })
+
+test("4.6.1 maps Try buttons to items in its GitHub notes", () => {
+  const patch = { tag: "v4.6.1", sections: N.parseNotes(readFileSync(new URL("./fixtures/v4.6.1.md", import.meta.url), "utf8")) }
+  const titles = N.checklist(patch).map((item) => item.title)
+  for (const title of Object.keys(N.FEATURES["4.6.1"])) {
+    assert.ok(titles.includes(title), `${title} is not a counted 4.6.1 item`)
+    assert.ok(strings[N.FEATURES["4.6.1"][title].tryLabel], `${title} has no label`)
+  }
+  assert.equal(N.featureFor("v4.6.0", "Update the manual to match Omarchy 4.6"), null)
+})

@@ -52,5 +52,6 @@
   "try.power": "Open Power",
   "try.fingerprint": "Set up a fingerprint",
   "try.browser": "Open the browser",
-  "try.theme": "Pick a theme"
+  "try.theme": "Pick a theme",
+  "try.manual": "Open the manual"
 }

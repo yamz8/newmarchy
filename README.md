@@ -79,6 +79,9 @@ the same place; whatever follows the last name keeps the topic's title as an
 item of its own, so nothing on the page is dropped.
 
 Without such a link, or if the page can't be read, it falls back to GitHub.
+There the checklist is the Breaking changes and Highlights when the release
+has them. A patch release such as v4.6.1 has neither, only Improvements and
+Fixes: the Improvements are counted, and the Fixes sit collapsed underneath.
 When a final release has less to check off than its last release candidate,
 the candidate's notes are used. The notes button's tooltip says where the
 list came from.
@@ -104,6 +107,10 @@ shell starts, when the panel opens, and once an hour. For 4.6.0 it ticks:
 | Fingerprint setup in one panel | `pam_fprintd` is in sudo's PAM stack |
 | Google Chrome is the new default browser | `omarchy-default-browser` says `chrome` |
 | Themes that move | the current theme has a live background loop |
+
+For 4.6.1 there is nothing to detect, but three Improvements have a Try
+button: the hidden game cursor (Game Vibes), the new theme previews (the
+theme picker) and the updated manual.
 
 For 4.5.0:
 

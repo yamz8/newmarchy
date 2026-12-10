@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.8.0 — 2026-12-10
+
+- Support Omarchy 4.6.1. A patch release with Improvements and Fixes counts
+  its Improvements (12 for 4.6.1) and keeps the Fixes collapsed under the
+  checklist, readable but not counted, as 4.6's post does. It used to count
+  all 54 lines.
+- Try buttons for 4.6.1: the hidden game cursor opens Game Vibes, the new
+  theme previews open the theme picker, and the updated manual opens it.
+- Strip credits that list their pull requests with a closing "and"
+  ("in #690, #692, and #712") or sit in parentheses
+  ("(omacom/omarchy-pkgs#5089)"). Seven 4.6.1 lines kept them.
+
 ## 1.7.6 — 2026-12-07
 
 - Down (or j) on the last item scrolls to the end of the panel, so the
