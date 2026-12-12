@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Hide the bar widget once every item of the release is seen. It comes
+  back with the next release's notes, and stays while its panel is open.
+
 ## 1.7.6 — 2026-12-07
 
 - Down (or j) on the last item scrolls to the end of the panel, so the
