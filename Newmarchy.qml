@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
@@ -620,42 +621,74 @@ Panel {
 
             // PanelHero resolves `root` to itself inside this component, so
             // the panel's state is reached through `popout.owner`.
-            // One accent-tinted square, like the Agents panel's hero buttons.
-            // Mark all / clear stays on the `a` key.
             trailingControl: Component {
-              Rectangle {
-                id: notesButton
+              Row {
+                spacing: Style.space(8)
 
-                readonly property var owner: popout.owner
-                readonly property color accent: Commons.Color.accent
+                Controls.Button {
+                  id: readAll
 
-                implicitWidth: Style.space(34)
-                implicitHeight: implicitWidth
-                radius: Style.cornerRadius
-                color: Qt.rgba(accent.r, accent.g, accent.b, notesMouse.containsMouse ? 0.3 : 0.12)
-                border.width: notesMouse.containsMouse ? Math.max(1, Style.hoverBorderWidth) : 0
-                border.color: accent
+                  enabled: root.seenReady && root.unseen > 0
+                  text: strings.t("action.readAll")
+                  implicitHeight: Style.space(34)
+                  horizontalPadding: Style.space(10)
+                  opacity: enabled ? 1 : 0.5
+                  onClicked: {
+                    if (root.unseen > 0)
+                      root.toggleAll();
+                  }
 
-                Text {
-                  anchors.centerIn: parent
-                  text: notesButton.owner.notesIcon
-                  textFormat: Text.PlainText
-                  color: notesButton.accent
-                  font.family: notesButton.owner.fontFamily
-                  font.pixelSize: Style.font.heading
+                  contentItem: Text {
+                    text: readAll.text
+                    color: root.accent
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.bodySmall
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                  }
+
+                  background: Rectangle {
+                    radius: Style.cornerRadius
+                    color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, readAll.hovered ? 0.3 : 0.12)
+                    border.width: readAll.hovered ? Math.max(1, Style.hoverBorderWidth) : 0
+                    border.color: root.accent
+                  }
                 }
 
-                MouseArea {
-                  id: notesMouse
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: notesButton.owner.openNotes()
-                }
+                Rectangle {
+                  id: notesButton
 
-                PanelToolTip {
-                  visible: notesMouse.containsMouse
-                  text: notesButton.owner.notes && notesButton.owner.notes.sourceLabel !== notesButton.owner.notes.tag ? strings.t("hero.notesFrom").arg(notesButton.owner.notes.sourceLabel) : strings.t("hero.notes")
+                  readonly property var owner: popout.owner
+                  readonly property color accent: Commons.Color.accent
+
+                  implicitWidth: Style.space(34)
+                  implicitHeight: implicitWidth
+                  radius: Style.cornerRadius
+                  color: Qt.rgba(accent.r, accent.g, accent.b, notesMouse.containsMouse ? 0.3 : 0.12)
+                  border.width: notesMouse.containsMouse ? Math.max(1, Style.hoverBorderWidth) : 0
+                  border.color: accent
+
+                  Text {
+                    anchors.centerIn: parent
+                    text: notesButton.owner.notesIcon
+                    textFormat: Text.PlainText
+                    color: notesButton.accent
+                    font.family: notesButton.owner.fontFamily
+                    font.pixelSize: Style.font.heading
+                  }
+
+                  MouseArea {
+                    id: notesMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: notesButton.owner.openNotes()
+                  }
+
+                  PanelToolTip {
+                    visible: notesMouse.containsMouse
+                    text: notesButton.owner.notes && notesButton.owner.notes.sourceLabel !== notesButton.owner.notes.tag ? strings.t("hero.notesFrom").arg(notesButton.owner.notes.sourceLabel) : strings.t("hero.notes")
+                  }
                 }
               }
             }

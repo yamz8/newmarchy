@@ -39,6 +39,9 @@ to fetch the notes, `jq` to detect what you've tried, and `hyprctl`,
 
 ## Keys
 
+Click **Read all** in the header to mark every item in the current release as seen.
+The button is disabled once everything is checked. Press **a** to clear all checks.
+
 | Key | Action |
 | --- | --- |
 | ↑ ↓ / j k | Move (the first press shows the cursor; ↓ on the last item scrolls to the end) |
