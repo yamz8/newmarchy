@@ -16,6 +16,10 @@ Panel {
   ipcTarget: "yamz8.newmarchy"
   manageIpc: false
 
+  // Off the bar once every item is seen; it returns with the next release's
+  // notes. Kept while the panel is open, so ticking the last item doesn't
+  // pull the panel's anchor out from under it.
+  visible: root.opened || !(root.counts.total > 0 && root.unseen === 0)
   implicitWidth: barButton.implicitWidth
   implicitHeight: barButton.implicitHeight
 

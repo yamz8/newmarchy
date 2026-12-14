@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Hide the bar widget once every item of the release is seen. It comes
+  back with the next release's notes, and stays while its panel is open.
+
 ## 1.8.0 — 2026-12-10
 
 - Support Omarchy 4.6.1. A patch release with Improvements and Fixes counts
