@@ -16,8 +16,12 @@ Panel {
   ipcTarget: "yamz8.newmarchy"
   manageIpc: false
 
-  implicitWidth: barButton.implicitWidth
-  implicitHeight: barButton.implicitHeight
+  // On the bar only while the release you run has items left to see, and
+  // while the panel is open, so ticking the last item doesn't pull the
+  // panel's anchor away.
+  visible: root.unseen > 0 || root.opened
+  implicitWidth: visible ? barButton.implicitWidth : 0
+  implicitHeight: visible ? barButton.implicitHeight : 0
 
   // A "new" box (U+F0394, Material Design Icons) from the configured Nerd
   // Font, so it stays monochrome and theme-tinted. No other widget uses it.
@@ -322,6 +326,7 @@ Panel {
       return;
     }
     root.fetchedAt = Date.now();
+    root.retryDelayMs = 60 * 1000;
     // A re-fetch can bring new notes for the same tag.
     root.rebuildNotes();
   }
@@ -412,7 +417,34 @@ Panel {
     interval: 60 * 60 * 1000
     running: true
     repeat: true
-    onTriggered: root.refreshLocal()
+    onTriggered: {
+      root.refreshLocal();
+      root.fetchReleases(false);
+    }
+  }
+
+  // The fetch at login often runs before the network is up. Without a retry
+  // the bar showed an empty circle until the panel was opened. The delay
+  // doubles up to 30 minutes, so a rate limit isn't spent on retries.
+  property int retryDelayMs: 60 * 1000
+
+  function scheduleRetry() {
+    if (retryTimer.running)
+      return;
+    retryTimer.interval = root.retryDelayMs;
+    retryTimer.start();
+    root.retryDelayMs = Math.min(root.retryDelayMs * 2, 30 * 60 * 1000);
+  }
+
+  Timer {
+    id: retryTimer
+
+    onTriggered: {
+      if (root.fetchedAt === 0 || root.errorText !== "")
+        root.fetchReleases(true);
+      else if (root.newsUrl !== "" && root.newsFetchedUrl === "")
+        root.rebuildNotes();
+    }
   }
 
   Process {
@@ -462,6 +494,7 @@ Panel {
       if (exitCode !== 0) {
         root.fetching = false;
         root.errorText = root.networkError(exitCode);
+        root.scheduleRetry();
       }
     }
   }
@@ -476,6 +509,13 @@ Panel {
     }
     stderr: StdioCollector {
       waitForEnd: true
+    }
+    // Forget the URL, so the retry reads it again.
+    onExited: function (exitCode) {
+      if (exitCode !== 0) {
+        root.newsFetchedUrl = "";
+        root.scheduleRetry();
+      }
     }
   }
 

@@ -6,8 +6,8 @@ after an update you can tell what's new and know you've actually seen it.
 ![The newmarchy panel](preview.png)
 
 - **Bar icon** for the release you're running: a circle that fills as you
-  check items off, from empty to a full disc once you've seen everything.
-  Hover it for the count.
+  check items off. Once you've seen everything it leaves the bar, and comes
+  back with the next release. Hover it for the count.
 - **Click** to open the checklist. It follows the release notes: for 4.6
   that's the topics of the [omarchy.org post](https://omarchy.org/news/2026/12/omarchy-4-6/),
   in page order, with each new app and panel on a line of its own. The long

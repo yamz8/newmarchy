@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.1 — 2026-12-15
+
+- Retry the release notes and the omarchy.org post when a fetch fails,
+  after 1 minute and then doubling up to 30 minutes. The fetch at login
+  often runs before the network is up, and the bar showed an empty circle
+  until the panel was opened. The hourly check now fetches too.
+- Leave the bar once every item of the release you run is seen; the icon
+  comes back with the next release. It stays while the panel is open.
+
 ## 1.8.0 — 2026-12-10
 
 - Support Omarchy 4.6.1. A patch release with Improvements and Fixes counts
