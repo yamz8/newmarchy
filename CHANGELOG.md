@@ -11,6 +11,10 @@
   back with the next release's notes, and stays while its panel is open.
 - A Read all button in the panel's header marks every item seen, for
   those who use the mouse. It's disabled once everything is seen.
+- Brighter text where there is something to read: the lists under the
+  collapsed sections (More hardware, More features, Fixes) and the full
+  text of an expanded item. Both were in the same dim gray as captions and
+  ticked titles, which was hard to read on a dark theme.
 
 ## 1.8.0 — 2026-12-10
 
