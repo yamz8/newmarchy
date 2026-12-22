@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.0 — 2026-12-23
+
+- Support Omarchy 4.6.2. Its notes group the fixes by topic, with no
+  Improvements or Fixes sections, so all 84 lines were counted. A long patch
+  release like that is now an item per topic (10 for 4.6.2), with the
+  topic's lines inside.
+- Try buttons for 4.6.2: Power, Displays, and the theme picker.
+- Strip credits in the middle of a line ("Support X by @a in #1, and load
+  Y by @b in #2") and lists where each name has its own pull request.
+
 ## 1.8.1 — 2026-12-19
 
 - Retry the release notes and the omarchy.org post when a fetch fails,

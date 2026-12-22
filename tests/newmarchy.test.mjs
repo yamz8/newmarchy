@@ -552,3 +552,35 @@ test("a release that is only fixes still lists them", () => {
   assert.equal(N.checklist(notes).length, 2)
   assert.deepEqual(plain(N.moreSections(notes)), [])
 })
+
+test("a long patch release grouped by topic is one item per topic", () => {
+  const body = readFileSync(new URL("./fixtures/v4.6.2.md", import.meta.url), "utf8")
+  const notes = N.notesFor(N.parseReleases(JSON.stringify([{ tag_name: "v4.6.2", body }])), "v4.6.2")
+  const items = N.checklist(notes)
+  assert.deepEqual(plain(items.map((item) => item.title)), [
+    "New hardware", "Sleep, power, and battery", "Displays and graphics", "Networking",
+    "Memory and responsiveness", "Desktop and shell", "Themes", "Updates and installs",
+    "Command line", "Kernel, packages, and ISO"
+  ])
+  assert.deepEqual(plain(N.moreSections(notes)), [])
+  // Every line of the notes is in its topic, whole and without credits.
+  const lines = items.flatMap((item) => item.blocks)
+  assert.equal(lines.length, N.countItems(N.parseNotes(body)))
+  assert.deepEqual(plain(lines.filter((line) => /@|#\d|…$/.test(line.plain))), [])
+})
+
+test("a short topical release, or one with Fixes, is not folded", () => {
+  const bullets = (count) => Array.from({ length: count }, (_, i) => `- Change ${i}`).join("\n")
+  const titles = (body) => plain(N.foldTopics(N.parseNotes(body)).map((section) => section.title))
+  assert.deepEqual(titles(`## A\n\n${bullets(5)}\n\n## B\n\n${bullets(5)}\n\n## C\n\n${bullets(5)}\n`), ["A", "B", "C"])
+  assert.deepEqual(titles(`## A\n\n${bullets(20)}\n\n## B\n\n${bullets(20)}\n\n## Fixes\n\n${bullets(20)}\n`), ["A", "B", "Fixes"])
+})
+
+test("credits in the middle of a line are stripped", () => {
+  // From the v4.6.2 notes.
+  assert.equal(N.stripAttribution("Give the local user access to Intel NPUs by @dhh in #21605, and to the Qualcomm Hexagon NPU by @abdelkareemkobo in #21464"), "Give the local user access to Intel NPUs, and to the Qualcomm Hexagon NPU")
+  assert.equal(N.stripAttribution("Restart the shell reliably over SSH by @AnPod in #21743, @surim0n in #12983, and @birkskyum in #22819"), "Restart the shell reliably over SSH")
+  assert.equal(N.stripAttribution("Check once, by @emirb in #23121, and tell a failure apart by @a-b in #22422"), "Check once, and tell a failure apart")
+  // A name without a ref is part of the sentence.
+  assert.equal(N.stripAttribution("Show posts by @dhh, and others"), "Show posts by @dhh, and others")
+})

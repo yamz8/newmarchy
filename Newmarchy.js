@@ -238,7 +238,13 @@ function escapeMarkup(text) {
 var REF = "(?:(?:[\\w.-]+\\/[\\w.-]+)?#\\d+|(?:[\\w.-]+\\/[\\w.-]+@)?(?=[0-9a-f]*\\d)[0-9a-f]{7,40})"
 // A list of names or refs can close on ", and": "#690, #692, and #712".
 var AND = "\\s*(?:,\\s*and\\b|,|\\band\\b)\\s*"
-var BY_ATTRIBUTION = new RegExp("[,;]?\\s+by\\s+@[\\w-]+(?:" + AND + "@[\\w-]+)*(?:\\s+in\\s+" + REF + "(?:" + AND + REF + ")*)?\\s*\\.?\\s*$", "i")
+// Each name can carry refs of its own: "by @a in #1, @b in #2, and @c in #3".
+var CREDIT = "@[\\w-]+(?:\\s+in\\s+" + REF + "(?:" + AND + REF + ")*)?"
+var BY_CREDITS = "[,;]?\\s+by\\s+" + CREDIT + "(?:" + AND + CREDIT + ")*"
+var BY_ATTRIBUTION = new RegExp(BY_CREDITS + "\\s*\\.?\\s*$", "i")
+// Two changes on one line are credited one by one: "Support X by @a in #1,
+// and load Y by @b in #2". One in the middle goes only when it names a ref.
+var MID_ATTRIBUTION = new RegExp(BY_CREDITS + "(?=\\s*[,;]|\\s+and\\b)", "gi")
 var IN_ATTRIBUTION = new RegExp("[,;]?\\s+in\\s+" + REF + "(?:" + AND + REF + ")*\\s*\\.?\\s*$", "i")
 // Or a bare ref in parentheses, with no name: "(omacom/omarchy-pkgs#5089)".
 var PAREN_ATTRIBUTION = new RegExp("\\s*\\(" + REF + "(?:" + AND + REF + ")*\\)\\s*\\.?\\s*$", "i")
@@ -248,6 +254,7 @@ function stripAttribution(text) {
     .replace(BY_ATTRIBUTION, "")
     .replace(IN_ATTRIBUTION, "")
     .replace(PAREN_ATTRIBUTION, "")
+    .replace(MID_ATTRIBUTION, function (credit) { return /\sin\s/i.test(credit) ? "" : credit })
     .trim()
 }
 
@@ -400,7 +407,12 @@ function parseNotes(body) {
       if (plainText(bullet) === "") continue
       if (item && leadOwnsBullets) addBlock(item, "li", stripAttribution(bullet))
       else if (item && /^\s{2,}/.test(raw)) addBlock(item, "li", stripAttribution(bullet), 1)
-      else addItem(plainText(stripAttribution(bullet)), "", false)
+      else {
+        bullet = stripAttribution(bullet)
+        addItem(plainText(bullet), "", false)
+        // The whole line, code marked, for foldTopics().
+        if (item) item.line = bullet
+      }
       continue
     }
 
@@ -455,6 +467,34 @@ function findRelease(releases, tag) {
   return null
 }
 
+// A patch release can group its fixes by topic (v4.6.2: "Networking",
+// "Desktop and shell", …) with nothing marked as a highlight, improvement or
+// fix. Counting every line would leave a badge nobody clears, so a long list
+// like that becomes an item per topic, its lines the detail: the shape a
+// release's omarchy.org post has.
+var MAX_UNFOLDED = 30
+
+function foldTopics(sections) {
+  if (sections.length < 3 || countItems(sections) <= MAX_UNFOLDED) return sections
+  var topics = { title: "", key: true, breaking: false, items: [] }
+  for (var i = 0; i < sections.length; i++) {
+    var section = sections[i]
+    if (section.key || FIX_SECTION.test(section.title) || IMPROVEMENT_SECTION.test(section.title)) return sections
+    var blocks = []
+    for (var j = 0; j < section.items.length; j++) {
+      var entry = section.items[j]
+      blocks.push({ kind: "li", text: entry.line || entry.title })
+      for (var k = 0; k < entry.blocks.length; k++) {
+        var block = entry.blocks[k]
+        blocks.push({ kind: block.kind, text: block.text, depth: block.kind === "li" ? 1 : 0 })
+      }
+    }
+    blocks = finishBlocks(blocks)
+    topics.items.push({ id: itemId("Highlights", section.title), title: section.title, detail: clip(blocksText(blocks), MAX_DETAIL), blocks: blocks })
+  }
+  return [topics]
+}
+
 // A final release's notes are sometimes a paragraph and a link, with the
 // full list left on the last release candidate (v4.5.0 is like that, and
 // v4.5.0-rc3 carries 30 kB of notes). When the final release has fewer
@@ -483,7 +523,7 @@ function notesFor(releases, tag) {
     sourceTag: source.tag,
     sourceLabel: source.tag,
     sourceUrl: source.url,
-    sections: sections
+    sections: foldTopics(sections)
   }
 }
 

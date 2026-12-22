@@ -86,6 +86,8 @@ Without such a link, or if the page can't be read, it falls back to GitHub.
 There the checklist is the Breaking changes and Highlights when the release
 has them. A patch release such as v4.6.1 has neither, only Improvements and
 Fixes: the Improvements are counted, and the Fixes sit collapsed underneath.
+One that groups more than 30 lines by topic instead, such as v4.6.2, becomes
+one item per topic, with the topic's lines as its text.
 When a final release has less to check off than its last release candidate,
 the candidate's notes are used. The notes button's tooltip says where the
 list came from.
@@ -111,6 +113,10 @@ shell starts, when the panel opens, and once an hour. For 4.6.0 it ticks:
 | Fingerprint setup in one panel | `pam_fprintd` is in sudo's PAM stack |
 | Google Chrome is the new default browser | `omarchy-default-browser` says `chrome` |
 | Themes that move | the current theme has a live background loop |
+
+For 4.6.2 there is nothing to detect, but three topics have a Try button:
+Sleep, power, and battery (the Power panel), Displays and graphics (the
+Displays panel) and Themes (the theme picker).
 
 For 4.6.1 there is nothing to detect, but three Improvements have a Try
 button: the hidden game cursor (Game Vibes), the new theme previews (the

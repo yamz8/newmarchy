@@ -160,3 +160,13 @@ test("4.6.1 maps Try buttons to items in its GitHub notes", () => {
   }
   assert.equal(N.featureFor("v4.6.0", "Update the manual to match Omarchy 4.6"), null)
 })
+
+test("4.6.2 maps Try buttons to topics in its GitHub notes", () => {
+  const body = readFileSync(new URL("./fixtures/v4.6.2.md", import.meta.url), "utf8")
+  const notes = N.notesFor(N.parseReleases(JSON.stringify([{ tag_name: "v4.6.2", body }])), "v4.6.2")
+  const titles = N.checklist(notes).map((item) => item.title)
+  for (const title of Object.keys(N.FEATURES["4.6.2"])) {
+    assert.ok(titles.includes(title), `${title} is not a counted 4.6.2 item`)
+    assert.ok(strings[N.FEATURES["4.6.2"][title].tryLabel], `${title} has no label`)
+  }
+})
