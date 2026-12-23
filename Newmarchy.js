@@ -490,7 +490,7 @@ function foldTopics(sections) {
       }
     }
     blocks = finishBlocks(blocks)
-    topics.items.push({ id: itemId("Highlights", section.title), title: section.title, detail: clip(blocksText(blocks), MAX_DETAIL), blocks: blocks })
+    topics.items.push({ id: itemId("Highlights", section.title), title: section.title, detail: clip(blocksText(blocks), MAX_DETAIL), blocks: blocks, count: section.items.length })
   }
   return [topics]
 }
@@ -852,7 +852,7 @@ function checklist(notes) {
     if (!counts(section)) continue
     for (var j = 0; j < section.items.length; j++) {
       var entry = section.items[j]
-      items.push({ id: entry.id, title: entry.title, detail: entry.detail, blocks: entry.blocks || [], section: section.title, breaking: section.breaking })
+      items.push({ id: entry.id, title: entry.title, detail: entry.detail, blocks: entry.blocks || [], count: entry.count || 0, section: section.title, breaking: section.breaking })
     }
   }
   return items

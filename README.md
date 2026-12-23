@@ -45,7 +45,7 @@ check once everything is seen.
 
 | Key | Action |
 | --- | --- |
-| ↑ ↓ / j k | Move (the first press shows the cursor; ↓ on the last item scrolls to the end) |
+| ↑ ↓ / j k | Move (the first press shows the cursor; a long open item is scrolled through first; ↓ on the last item scrolls to the end) |
 | Space | Check or uncheck |
 | Enter | Read the item's full text |
 | t | Try it |
@@ -87,7 +87,8 @@ There the checklist is the Breaking changes and Highlights when the release
 has them. A patch release such as v4.6.1 has neither, only Improvements and
 Fixes: the Improvements are counted, and the Fixes sit collapsed underneath.
 One that groups more than 30 lines by topic instead, such as v4.6.2, becomes
-one item per topic, with the topic's lines as its text.
+one item per topic, with the topic's lines as its text and their number after
+the title.
 When a final release has less to check off than its last release candidate,
 the candidate's notes are used. The notes button's tooltip says where the
 list came from.

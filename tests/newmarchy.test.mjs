@@ -563,6 +563,7 @@ test("a long patch release grouped by topic is one item per topic", () => {
     "Command line", "Kernel, packages, and ISO"
   ])
   assert.deepEqual(plain(N.moreSections(notes)), [])
+  assert.deepEqual(plain(items.map((item) => item.count)), [8, 14, 4, 7, 6, 19, 3, 10, 8, 5])
   // Every line of the notes is in its topic, whole and without credits.
   const lines = items.flatMap((item) => item.blocks)
   assert.equal(lines.length, N.countItems(N.parseNotes(body)))

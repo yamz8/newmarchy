@@ -200,6 +200,7 @@ Panel {
     next[item.id] = !item.expanded;
     root.expanded = next;
     root.refreshItems();
+    root.scrollRowIntoView(item.index);
   }
 
   // The first arrow key only shows the cursor, as in the built-in panels.
@@ -210,6 +211,9 @@ Panel {
       root.cursorActive = true;
       return;
     }
+    // A row taller than what is showing is read through before moving on.
+    if (root.scrollWithinRow(delta))
+      return;
     // Down on the last item scrolls on to the end, so the collapsed
     // sections below the checklist can be read without a mouse.
     if (delta > 0 && root.cursor === root.items.length - 1) {
@@ -217,16 +221,40 @@ Panel {
       return;
     }
     root.cursor = Math.max(0, Math.min(root.items.length - 1, root.cursor + delta));
-    root.scrollCursorIntoView();
+    root.scrollRowIntoView(root.cursor);
+  }
+
+  // Scrolls a step through the cursor's row when it runs past the edge of
+  // the panel in that direction. False when there is nothing more of it.
+  function scrollWithinRow(delta) {
+    var row = rowFor(root.cursor);
+    if (!row)
+      return false;
+    var margin = Style.space(6);
+    var top = row.mapToItem(panelFlick.contentItem, 0, 0).y - margin;
+    var bottom = top + row.height + 2 * margin;
+    var viewTop = panelFlick.contentY;
+    var viewBottom = viewTop + panelFlick.height;
+    var hidden = delta > 0 ? bottom - viewBottom : viewTop - top;
+    // Scrolled out of sight with the mouse: move the cursor as usual.
+    if (hidden < 1 || bottom <= viewTop || top >= viewBottom)
+      return false;
+    var target = viewTop + (delta > 0 ? 1 : -1) * Math.min(hidden, Style.space(80));
+    target = Math.max(0, Math.min(panelFlick.contentHeight - panelFlick.height, target));
+    if (Math.abs(target - viewTop) < 1)
+      return false;
+    panelFlick.contentY = target;
+    return true;
   }
 
   function cursorItem() {
     return root.cursorActive ? root.items[root.cursor] : null;
   }
 
-  function scrollCursorIntoView() {
+  // A row taller than the panel is lined up by its top, to be read from there.
+  function scrollRowIntoView(index) {
     Qt.callLater(function () {
-      var row = rowFor(root.cursor);
+      var row = rowFor(index);
       if (!row || !panelFlick)
         return;
       var margin = Style.space(6);
@@ -236,7 +264,7 @@ Panel {
       if (top < panelFlick.contentY + margin)
         panelFlick.contentY = Math.max(0, top - margin);
       else if (bottom > panelFlick.contentY + panelFlick.height - margin)
-        panelFlick.contentY = Math.min(maxY, bottom + margin - panelFlick.height);
+        panelFlick.contentY = Math.min(maxY, top - margin, bottom + margin - panelFlick.height);
     });
   }
 
@@ -628,8 +656,25 @@ Panel {
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
         interactive: contentHeight > height
+        // In the panel's margin, clear of the rows and the header's buttons.
         ScrollBar.vertical: ScrollBar {
-          policy: ScrollBar.AsNeeded
+          id: panelScroll
+
+          parent: keys
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
+          anchors.left: parent.right
+          anchors.leftMargin: Style.space(3)
+          padding: 0
+          implicitWidth: Style.space(4)
+          contentItem: Rectangle {
+            implicitWidth: Style.space(4)
+            radius: width / 2
+            color: root.foreground
+            opacity: panelScroll.pressed || panelScroll.hovered ? 0.7 : 0.35
+          }
+          // In sight whenever there is more to read, not only while moving.
+          policy: panelFlick.contentHeight > panelFlick.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         }
 
         Column {
@@ -987,7 +1032,9 @@ Panel {
 
         Text {
           Layout.fillWidth: true
-          text: String(itemRow.item.title || "")
+          // A topic says how many changes it holds, as the collapsed
+          // sections do.
+          text: String(itemRow.item.title || "") + (itemRow.item.count > 0 ? " · " + Commons.I18n.formatNumber(itemRow.item.count) : "")
           textFormat: Text.PlainText
           color: itemRow.item.seen ? root.dim : root.foreground
           font.family: root.fontFamily

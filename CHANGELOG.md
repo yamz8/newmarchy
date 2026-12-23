@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.9.1 — 2026-12-23
+
+- Opening an item scrolls its text into view. A row near the bottom of the
+  panel used to open mostly out of sight.
+- Down and Up (or j and k) scroll through an open item taller than the panel
+  before moving to the next one, instead of jumping past the rest of it.
+- A topic row shows how many changes it holds ("Desktop and shell · 19").
+- The scrollbar stays in sight whenever there is more to read.
+
 ## 1.9.0 — 2026-12-23
 
 - Support Omarchy 4.6.2. Its notes group the fixes by topic, with no
