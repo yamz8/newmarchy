@@ -570,6 +570,17 @@ test("a long patch release grouped by topic is one item per topic", () => {
   assert.deepEqual(plain(lines.filter((line) => /@|#\d|…$/.test(line.plain))), [])
 })
 
+test("a topic too long to show whole keeps full lines and counts the rest", () => {
+  const section = (title, count, text) => `## ${title}\n\n${Array.from({ length: count }, (_, i) => `- ${text} ${i}`).join("\n")}\n`
+  const body = [section("Many", 80, "Change"), section("Wide", 40, "x".repeat(190)), section("Few", 3, "Change")].join("\n")
+  const [many, wide, few] = plain(N.foldTopics(N.parseNotes(body))[0].items)
+  assert.deepEqual([many.count, many.blocks.length, many.hidden], [80, 60, 20])
+  assert.equal(wide.blocks.length + wide.hidden, 40)
+  assert.ok(wide.hidden > 0 && wide.detail.length <= 4000)
+  assert.deepEqual(wide.blocks.filter((block) => block.plain.endsWith("…")), [])
+  assert.deepEqual([few.count, few.hidden], [3, 0])
+})
+
 test("a short topical release, or one with Fixes, is not folded", () => {
   const bullets = (count) => Array.from({ length: count }, (_, i) => `- Change ${i}`).join("\n")
   const titles = (body) => plain(N.foldTopics(N.parseNotes(body)).map((section) => section.title))

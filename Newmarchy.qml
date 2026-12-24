@@ -1064,6 +1064,19 @@ Panel {
           visible: !!itemRow.item.expanded
           blocks: !itemRow.item.expanded ? [] : itemRow.item.blocks && itemRow.item.blocks.length > 0 ? itemRow.item.blocks : itemRow.item.detail ? [{ kind: "p", text: String(itemRow.item.detail), plain: String(itemRow.item.detail) }] : []
         }
+
+        // A topic too long to show whole says what is left out.
+        Text {
+          Layout.fillWidth: true
+          Layout.topMargin: Style.space(4)
+          visible: !!itemRow.item.expanded && itemRow.item.hidden > 0
+          text: visible ? strings.tn("item.hidden", itemRow.item.hidden).arg(Commons.I18n.formatNumber(itemRow.item.hidden)) : ""
+          textFormat: Text.PlainText
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
+        }
       }
 
       PanelActionButton {

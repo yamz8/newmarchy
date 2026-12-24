@@ -4,6 +4,10 @@
     "one": "newmarchy · %1 new thing to see",
     "other": "newmarchy · %1 new things to see"
   },
+  "item.hidden": {
+    "one": "and %1 more in the release notes",
+    "other": "and %1 more in the release notes"
+  },
   "hero.meta": "%1 of %2 seen",
   "hero.metaLoading": "Fetching release notes",
   "hero.notes": "Release notes",

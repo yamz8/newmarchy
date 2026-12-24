@@ -300,6 +300,8 @@ function bulletText(line) {
 // A section with prose but no items becomes one item named after itself.
 // Anything before the first "## " is the release's preamble (download links,
 // checksums) and is skipped, as are sections about installing.
+// A bullet's item also has line, its whole text with the code markers, which
+// foldTopics() uses.
 function parseNotes(body) {
   var text = String(body || "")
   if (text.length > MAX_BODY) text = text.slice(0, MAX_BODY)
@@ -481,16 +483,22 @@ function foldTopics(sections) {
     var section = sections[i]
     if (section.key || FIX_SECTION.test(section.title) || IMPROVEMENT_SECTION.test(section.title)) return sections
     var blocks = []
+    var size = 0
+    // Whole lines only, up to the bounds on an item's text; the rest are
+    // counted in hidden, for the panel to say so.
     for (var j = 0; j < section.items.length; j++) {
       var entry = section.items[j]
-      blocks.push({ kind: "li", text: entry.line || entry.title })
+      var lines = [{ kind: "li", text: entry.line || entry.title }]
       for (var k = 0; k < entry.blocks.length; k++) {
         var block = entry.blocks[k]
-        blocks.push({ kind: block.kind, text: block.text, depth: block.kind === "li" ? 1 : 0 })
+        lines.push({ kind: block.kind, text: block.text, depth: block.kind === "li" ? 1 : 0 })
       }
+      lines = finishBlocks(lines)
+      size += blocksText(lines).length + 1
+      if (j > 0 && (blocks.length + lines.length > MAX_BLOCKS || size > MAX_DETAIL)) break
+      blocks = blocks.concat(lines)
     }
-    blocks = finishBlocks(blocks)
-    topics.items.push({ id: itemId("Highlights", section.title), title: section.title, detail: clip(blocksText(blocks), MAX_DETAIL), blocks: blocks, count: section.items.length })
+    topics.items.push({ id: itemId("Highlights", section.title), title: section.title, detail: clip(blocksText(blocks), MAX_DETAIL), blocks: blocks, count: section.items.length, hidden: section.items.length - j })
   }
   return [topics]
 }
@@ -829,7 +837,9 @@ function applyDetected(seen, tag, ids) {
 // has them. A big release also lists hundreds of fixes under Features,
 // Improvements and Fixes; those stay on the release page. A release without
 // either, such as a patch release, lists everything; when it has Improvements
-// as well as Fixes, the Fixes sit collapsed under the checklist instead.
+// as well as Fixes, the Fixes sit collapsed under the checklist instead. A
+// long one grouped only by topic arrives as one key section, an item per
+// topic (foldTopics).
 function countsSection(notes) {
   var hasKey = false, hasFixes = false, hasImprovements = false
   for (var k = 0; k < notes.sections.length; k++) {
@@ -852,7 +862,7 @@ function checklist(notes) {
     if (!counts(section)) continue
     for (var j = 0; j < section.items.length; j++) {
       var entry = section.items[j]
-      items.push({ id: entry.id, title: entry.title, detail: entry.detail, blocks: entry.blocks || [], count: entry.count || 0, section: section.title, breaking: section.breaking })
+      items.push({ id: entry.id, title: entry.title, detail: entry.detail, blocks: entry.blocks || [], count: entry.count || 0, hidden: entry.hidden || 0, section: section.title, breaking: section.breaking })
     }
   }
   return items

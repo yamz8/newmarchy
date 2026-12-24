@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.2 — 2026-12-23
+
+- A topic too long to show whole ends on a full line and says how many more
+  are in the release notes. No release so far has one; 4.6.2's longest topic
+  has 19 lines.
+
 ## 1.9.1 — 2026-12-23
 
 - Opening an item scrolls its text into view. A row near the bottom of the
