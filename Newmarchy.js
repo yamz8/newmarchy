@@ -27,9 +27,11 @@ var SKIPPED_SECTIONS = /^(install|download|iso|checksums?|sha256|full changelog|
 var KEY_SECTIONS = /^(breaking|highlights?)\b/i
 var BREAKING_SECTION = /^breaking\b/i
 // A patch release (v4.6.1) has no highlights, only Improvements and Fixes.
-// Its fixes are mostly for one machine or another, so they are read, not
-// counted, as the Fixes on a release's omarchy.org post are.
+// Its fixes are mostly for one machine or another, so a long list of them is
+// read, not counted, as the Fixes on a release's omarchy.org post are. A few
+// (v4.6.3 has 4) are quicker to read than to open, and are counted.
 var FIX_SECTION = /^(bug\s+)?fix(es)?\b/i
+var MAX_COUNTED_FIXES = 10
 var IMPROVEMENT_SECTION = /^(improvements?|features?|enhancements?|changes)\b/i
 
 function clip(text, limit) {
@@ -765,6 +767,32 @@ function defaultTag(releases, installedVersion) {
   return newest
 }
 
+// Whether the installed release is newer than any final release in the list.
+// GitHub's list can trail a release by a few minutes, and an update in that
+// time would leave the panel on the previous release's notes. A dev checkout,
+// or a version too old for the list, is not waiting for anything.
+function awaitingRelease(releases, installedVersion) {
+  var parts = versionParts(installedVersion)
+  if (!parts) return false
+  var newest = ""
+  for (var i = 0; i < releases.length; i++) {
+    if (parts.pre !== "" && releases[i].tag === parts.pre) return false
+    var base = releases[i].prerelease ? "" : baseVersion(releases[i].tag)
+    if (base !== "" && (newest === "" || compareVersions(base, newest) > 0)) newest = base
+  }
+  return newest !== "" && compareVersions(parts.base, newest) > 0
+}
+
+// Dotted versions, number by number: "4.10.0" is after "4.9.1".
+function compareVersions(a, b) {
+  var left = a.split("."), right = b.split(".")
+  for (var i = 0; i < Math.max(left.length, right.length); i++) {
+    var difference = Number(left[i] || 0) - Number(right[i] || 0)
+    if (difference !== 0) return difference
+  }
+  return 0
+}
+
 // Seen state file: { "v4.5.0": ["1a2b3c", ...], ... }. Anything else in the
 // file is ignored, and ids are held to the shape itemId() produces.
 function parseSeen(raw) {
@@ -837,19 +865,20 @@ function applyDetected(seen, tag, ids) {
 // has them. A big release also lists hundreds of fixes under Features,
 // Improvements and Fixes; those stay on the release page. A release without
 // either, such as a patch release, lists everything; when it has Improvements
-// as well as Fixes, the Fixes sit collapsed under the checklist instead. A
+// as well as more than MAX_COUNTED_FIXES Fixes, the Fixes sit collapsed under
+// the checklist instead. A
 // long one grouped only by topic arrives as one key section, an item per
 // topic (foldTopics).
 function countsSection(notes) {
-  var hasKey = false, hasFixes = false, hasImprovements = false
+  var hasKey = false, hasImprovements = false, fixes = 0
   for (var k = 0; k < notes.sections.length; k++) {
     var section = notes.sections[k]
     if (section.key) hasKey = true
-    else if (FIX_SECTION.test(section.title)) hasFixes = true
+    else if (FIX_SECTION.test(section.title)) fixes += section.items.length
     else if (IMPROVEMENT_SECTION.test(section.title)) hasImprovements = true
   }
   if (hasKey) return function (section) { return section.key }
-  if (hasFixes && hasImprovements) return function (section) { return !FIX_SECTION.test(section.title) }
+  if (hasImprovements && fixes > MAX_COUNTED_FIXES) return function (section) { return !FIX_SECTION.test(section.title) }
   return function () { return true }
 }
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.3 — 2026-12-28
+
+- Updating within minutes of a release could leave the panel on the previous
+  release's notes, because GitHub's list didn't have the new one yet. It now
+  looks again as soon as the installed version changes, then after 1 minute,
+  doubling up to 30, until the release is listed.
+- Count the Fixes of a patch release when there are 10 or fewer. 4.6.3 has
+  one Improvement and 4 Fixes, and only the Improvement was shown. Longer
+  lists, such as 4.6.1's, still sit collapsed.
+
 ## 1.9.2 — 2026-12-23
 
 - A topic too long to show whole ends on a full line and says how many more

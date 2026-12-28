@@ -547,6 +547,37 @@ test("a patch release counts its Improvements and collapses its Fixes", () => {
   assert.deepEqual(plain(titles.filter((title) => /@|#\d|\bby…?$/.test(title))), [])
 })
 
+test("a patch release with a few Fixes counts them too", () => {
+  const body = readFileSync(new URL("./fixtures/v4.6.3.md", import.meta.url), "utf8")
+  const notes = { tag: "v4.6.3", sections: N.parseNotes(body) }
+  const items = N.checklist(notes)
+  assert.deepEqual(plain(items.map((item) => item.section)), ["Improvements", "Fixes", "Fixes", "Fixes", "Fixes"])
+  assert.deepEqual(plain(N.moreSections(notes)), [])
+  assert.deepEqual(plain(items.filter((item) => /@|#\d|\bby…?$/.test(item.title))), [])
+
+  const withFixes = (count) => ({ tag: "v9.0.1", sections: N.parseNotes(`## Improvements\n\n- Add a\n\n## Fixes\n\n${Array.from({ length: count }, (_, i) => `- Fix ${i}`).join("\n")}\n`) })
+  assert.equal(N.checklist(withFixes(10)).length, 11)
+  assert.equal(N.checklist(withFixes(11)).length, 1)
+})
+
+test("an installed release GitHub doesn't list yet is waited for", () => {
+  const list = (...tags) => N.parseReleases(JSON.stringify(tags.map((tag) => ({ tag_name: tag, prerelease: tag.includes("-"), body: "x" }))))
+  const before = list("v4.6.2", "v4.6.1")
+  // Until it is listed the panel has only the previous release to show.
+  assert.equal(N.defaultTag(before, "4.6.3-1"), "v4.6.2")
+  assert.equal(N.awaitingRelease(before, "4.6.3-1"), true)
+  assert.equal(N.awaitingRelease(list("v4.6.3", "v4.6.2"), "4.6.3-1"), false)
+  assert.equal(N.awaitingRelease(list("v4.9.0"), "4.10.0-1"), true)
+  // A candidate is waited for by its own tag.
+  assert.equal(N.awaitingRelease(before, "4.7.0rc1-1"), true)
+  assert.equal(N.awaitingRelease(list("v4.7.0-rc1", "v4.6.2"), "4.7.0rc1-1"), false)
+  // Too old for the list, a dev checkout, or nothing fetched or read yet.
+  assert.equal(N.awaitingRelease(before, "4.0.1-1"), false)
+  assert.equal(N.awaitingRelease(before, "dev (abc)"), false)
+  assert.equal(N.awaitingRelease(before, ""), false)
+  assert.equal(N.awaitingRelease([], "4.6.3-1"), false)
+})
+
 test("a release that is only fixes still lists them", () => {
   const notes = { tag: "v9.0.1", sections: N.parseNotes("## Fixes\n\n- Fix a\n- Fix b\n") }
   assert.equal(N.checklist(notes).length, 2)

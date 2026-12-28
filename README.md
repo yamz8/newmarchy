@@ -64,7 +64,9 @@ omarchy-shell yamz8.newmarchy refresh
 
 The [GitHub releases](https://github.com/omacom/omarchy/releases) of
 `omacom/omarchy`, fetched over HTTPS when the shell starts and when the panel
-opens (at most once every ten minutes). There is no background polling. Each
+opens (at most once every ten minutes), and once an hour. When the release you
+just updated to isn't in GitHub's list yet, it looks again after a minute,
+then less and less often, until it is. Each
 response is capped at 4 MiB and every title and description is bounded.
 Titles are rendered as plain text. An expanded item's prose is Qt StyledText,
 built only after every character from the network has been escaped; the one
@@ -86,6 +88,7 @@ Without such a link, or if the page can't be read, it falls back to GitHub.
 There the checklist is the Breaking changes and Highlights when the release
 has them. A patch release such as v4.6.1 has neither, only Improvements and
 Fixes: the Improvements are counted, and the Fixes sit collapsed underneath.
+Ten Fixes or fewer, as in v4.6.3, are counted too.
 One that groups more than 30 lines by topic instead, such as v4.6.2, becomes
 one item per topic, with the topic's lines as its text and their number after
 the title.

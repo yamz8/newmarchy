@@ -47,6 +47,7 @@ Panel {
   // GitHub allows 60 unauthenticated requests an hour; opening the panel
   // only refetches when the last good fetch is older than this.
   readonly property int refetchAfterMs: 10 * 60 * 1000
+  readonly property int firstRetryMs: 60 * 1000
   readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/newmarchy"
   readonly property string detectScript: String(Qt.resolvedUrl("bin/newmarchy-detect")).replace(/^file:\/\//, "")
 
@@ -339,7 +340,8 @@ Panel {
   // builds that only honour a declared one. pipefail keeps curl's status.
   // The URL is a positional argument after --, never spliced into the script.
   function fetchReleases(force) {
-    if (root.fetching || (!force && root.fetchedAt > 0 && Date.now() - root.fetchedAt < root.refetchAfterMs))
+    const maxAge = root.awaitingRelease() ? root.firstRetryMs : root.refetchAfterMs;
+    if (root.fetching || fetchProcess.running || (!force && root.fetchedAt > 0 && Date.now() - root.fetchedAt < maxAge))
       return;
     root.fetching = true;
     root.errorText = "";
@@ -360,7 +362,10 @@ Panel {
       return;
     }
     root.fetchedAt = Date.now();
-    root.retryDelayMs = 60 * 1000;
+    if (root.awaitingRelease())
+      root.scheduleRetry();
+    else
+      root.retryDelayMs = root.firstRetryMs;
     // A re-fetch can bring new notes for the same tag.
     root.rebuildNotes();
   }
@@ -460,7 +465,7 @@ Panel {
   // The fetch at login often runs before the network is up. Without a retry
   // the bar showed an empty circle until the panel was opened. The delay
   // doubles up to 30 minutes, so a rate limit isn't spent on retries.
-  property int retryDelayMs: 60 * 1000
+  property int retryDelayMs: root.firstRetryMs
 
   function scheduleRetry() {
     if (retryTimer.running)
@@ -470,9 +475,26 @@ Panel {
     root.retryDelayMs = Math.min(root.retryDelayMs * 2, 30 * 60 * 1000);
   }
 
-  // Fetch again whatever failed: the release notes, or the omarchy.org post.
+  // The release you are running isn't in the list yet; see N.awaitingRelease.
+  function awaitingRelease() {
+    return N.awaitingRelease(root.releases, root.installedVersion);
+  }
+
+  // After an update, look for the new release right away, then on the retry
+  // timer until GitHub lists it.
+  onInstalledVersionChanged: {
+    if (!root.awaitingRelease())
+      return;
+    retryTimer.stop();
+    root.retryDelayMs = root.firstRetryMs;
+    root.scheduleRetry();
+    root.fetchReleases(true);
+  }
+
+  // Fetch again whatever failed or is missing: the release notes, or the
+  // omarchy.org post.
   function retryFailed() {
-    if (root.fetchedAt === 0 || root.errorText !== "")
+    if (root.fetchedAt === 0 || root.errorText !== "" || root.awaitingRelease())
       root.fetchReleases(true);
     else if (root.newsUrl !== "" && root.newsFetchedUrl === "")
       root.rebuildNotes();
